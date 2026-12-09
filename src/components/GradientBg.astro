@@ -1,0 +1,153 @@
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<script>
+  const c = document.getElementById('bg') as HTMLCanvasElement;
+  const gl = c.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+
+  if (!gl) {
+    document.documentElement.classList.add('no-gl');
+  } else {
+    const vs = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
+    const fs = `precision highp float;
+uniform vec2 res, mouse; uniform float t, vel, press;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+1.),f.x), f.y); }
+float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*n(p); p=p*2.02+vec2(1.7,9.2); a*=.5; } return v; }
+
+// Palette sampled from the reference image
+const vec3 WHITE = vec3(.973,.980,.988);
+const vec3 SKY   = vec3(.745,.868,.957);
+const vec3 BLUE  = vec3(.290,.576,.878);
+const vec3 LAV   = vec3(.710,.655,.890);
+const vec3 PINK  = vec3(.965,.780,.900);
+
+void main(){
+  vec2 frag = gl_FragCoord.xy;
+  vec2 uv = frag / res.y * 0.9;
+
+  // Pointer: a soft lens that pulls the clouds toward it
+  vec2 dm = (frag - mouse * res) / res.y;
+  float md = length(dm);
+  float pull = exp(-md * md * 5.0) * (0.55 + press * 0.9);
+  uv -= dm * pull * 0.55;
+
+  // Domain-warped noise; scroll velocity stirs the warp harder
+  float warp = 1.3 + vel * 2.2;
+  vec2 q = vec2(fbm(uv + vec2(0., t * .05)), fbm(uv + vec2(5.2, 1.3) - t * .04));
+  float f = fbm(uv + warp * q);
+  float g = fbm(uv * .8 + 2.0 * q + vec2(8.3, 2.8) + t * .03);
+
+  float blue = smoothstep(.26, .55, f);
+  float deep = smoothstep(.44, .72, f);
+  float pink = smoothstep(.4, .66, g) * 1.05 + pull * .7;
+
+  vec3 col = mix(WHITE, SKY, blue);
+  col = mix(col, BLUE, deep * .9);
+  vec3 warm = mix(PINK, LAV, smoothstep(.45, .78, f) * .7);
+  col = mix(col, warm, clamp(pink, 0., 1.) * (1. - deep * .25));
+
+  // Film grain, like the reference
+  col += (h(frag + fract(t) * 91.7) - .5) * .06;
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+    const sh = (type: number, src: string) => {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    };
+    const pr = gl.createProgram()!;
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(pr);
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'p');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = (name: string) => gl.getUniformLocation(pr, name);
+
+    // Pointer / finger state (target is where it is, cur is the eased value)
+    const target = { x: 0.5, y: 0.55 };
+    const cur = { x: 0.5, y: 0.55 };
+    let active = false;
+    let pressTarget = 0, press = 0;
+    let lastInput = 0;
+
+    const setPos = (x: number, y: number) => {
+      target.x = x / innerWidth;
+      target.y = 1 - y / innerHeight;
+      active = true;
+      lastInput = performance.now();
+    };
+    addEventListener('pointermove', (e) => setPos(e.clientX, e.clientY), { passive: true });
+    addEventListener('pointerdown', (e) => { setPos(e.clientX, e.clientY); pressTarget = 1; }, { passive: true });
+    addEventListener('pointerup', () => { pressTarget = 0; }, { passive: true });
+    addEventListener('pointercancel', () => { pressTarget = 0; }, { passive: true });
+    // Touch events keep firing while the page is being scrolled with a finger
+    const onTouch = (e: TouchEvent) => { const t = e.touches[0]; if (t) { setPos(t.clientX, t.clientY); pressTarget = 1; } };
+    addEventListener('touchstart', onTouch, { passive: true });
+    addEventListener('touchmove', onTouch, { passive: true });
+    addEventListener('touchend', () => { pressTarget = 0; }, { passive: true });
+    document.addEventListener('mouseleave', () => { pressTarget = 0; });
+
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const SCALE = 0.7; // render below native res; the grain stays crisp enough and it's much cheaper
+    let virtual = 0, scrollSmooth = 0, vel = 0, running = true;
+    addEventListener('wheel', (e) => { virtual += e.deltaY; }, { passive: true });
+    let lastY = 0;
+    addEventListener('touchstart', (e) => { lastY = e.touches[0]?.clientY ?? 0; }, { passive: true });
+    addEventListener('touchmove', (e) => {
+      const y = e.touches[0]?.clientY ?? lastY;
+      virtual += (lastY - y) * 1.5; lastY = y;
+    }, { passive: true });
+    addEventListener('keydown', (e) => {
+      if (['ArrowDown', 'PageDown', ' '].includes(e.key)) virtual += 200;
+      if (['ArrowUp', 'PageUp'].includes(e.key)) virtual -= 200;
+    });
+
+    function resize() {
+      const w = Math.max(1, Math.round(innerWidth * SCALE));
+      const h = Math.max(1, Math.round(innerHeight * SCALE));
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; gl!.viewport(0, 0, w, h); }
+    }
+
+    function frame(ms: number) {
+      if (!running) return;
+      resize();
+      // Idle drift when nobody is touching the page
+      if (!active || ms - lastInput > 3500) {
+        target.x = 0.5 + Math.sin(ms / 4200) * 0.28;
+        target.y = 0.55 + Math.cos(ms / 5300) * 0.22;
+      }
+      cur.x += (target.x - cur.x) * 0.07;
+      cur.y += (target.y - cur.y) * 0.07;
+      press += (pressTarget - press) * 0.08;
+
+      const sy = virtual;
+      const delta = (sy - scrollSmooth) / innerHeight;
+      scrollSmooth += (sy - scrollSmooth) * 0.08;
+      vel += (Math.min(Math.abs(delta) * 6, 1) - vel) * 0.1;
+
+      gl!.uniform2f(U('res'), c.width, c.height);
+      gl!.uniform2f(U('mouse'), cur.x, cur.y);
+      gl!.uniform1f(U('t'), ms / 1000 * 0.7 + scrollSmooth / innerHeight * 2.6);
+      gl!.uniform1f(U('vel'), vel);
+      gl!.uniform1f(U('press'), press);
+      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+      if (!still) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    if (still) {
+      addEventListener('wheel', () => requestAnimationFrame(frame), { passive: true });
+      addEventListener('pointermove', () => requestAnimationFrame(frame), { passive: true });
+    }
+    document.addEventListener('visibilitychange', () => {
+      running = !document.hidden;
+      if (running && !still) requestAnimationFrame(frame);
+    });
+  }
+</script>
