@@ -362,6 +362,7 @@ button.pill.lk-roll { align-self: flex-start; border: 0; font: inherit; font-siz
 
 /* Category tags: same quiet chip style as the rest of the site, stacked under the title */
 .proj .ttl { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.chips-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .cat { display: inline-block; padding: 5px 12px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 14px; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; }
 .cat[data-cat='product'] { background: var(--pink-tag); color: #fff; }
 .cat[data-cat='uiux'] { background: var(--purple-tag); color: #fff; }
@@ -389,11 +390,5 @@ button.pill.lk-roll { align-self: flex-start; border: 0; font: inherit; font-siz
 .facts a { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 520px) { .facts { gap: 12px 28px; margin-top: 20px; padding-top: 16px; } .facts dt { font-size: 13px; } .facts dd { font-size: 15px; } }
 
-/* Floating "See N more" hint while the Work cards are in view */
-.more-hint { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 20; display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px 0 22px; border: 0; border-radius: 999px; background: var(--pink); color: #fff; font: inherit; font-size: 17px; cursor: pointer; box-shadow: 0 8px 24px rgba(40, 50, 120, 0.28); transition: transform 0.3s var(--ease), background 0.3s; animation: hint-in 0.45s var(--ease) both; }
-.more-hint[hidden] { display: none; }
-.more-hint:hover { transform: translateX(-50%) translateY(-2px); }
-.more-hint svg { width: 20px; height: 20px; animation: hint-bob 1.6s ease-in-out infinite; }
-@keyframes hint-in { from { opacity: 0; transform: translateX(-50%) translateY(14px); } }
-@keyframes hint-bob { 50% { transform: translateY(3px); } }
-@media (prefers-reduced-motion: reduce) { .more-hint, .more-hint svg { animation: none; } }
+/* Extra label, Claude orange */
+.cat.badge, .tags .cat-tag.badge { background: #d97757; color: #fff; }

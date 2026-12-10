@@ -55,7 +55,7 @@ const rest = projects.filter((p) => !p.pinned);
         {shown.map((p) => (
           <a class="proj" href={`/work/${p.slug}`}>
             <div class="cover" style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}>{p.cover ? <img src={p.cover} alt="" loading="lazy" /> : <><i></i><b>{p.title}</b></>}</div>
-            <div class="txt"><div class="ttl"><h3>{p.title}</h3><span class="cat" data-cat={p.category}>{categories[p.category]}</span></div><p>{p.overview}</p></div>
+            <div class="txt"><div class="ttl"><h3>{p.title}</h3><div class="chips-row"><span class="cat" data-cat={p.category}>{categories[p.category]}</span>{p.badge && <span class="cat badge">{p.badge}</span>}</div></div><p>{p.overview}</p></div>
           </a>
         ))}
         {rest.length > 0 && (
@@ -64,7 +64,7 @@ const rest = projects.filter((p) => !p.pinned);
               {rest.map((p) => (
                 <a class="proj" href={`/work/${p.slug}`}>
                   <div class="cover" style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}>{p.cover ? <img src={p.cover} alt="" loading="lazy" /> : <><i></i><b>{p.title}</b></>}</div>
-                  <div class="txt"><div class="ttl"><h3>{p.title}</h3><span class="cat" data-cat={p.category}>{categories[p.category]}</span></div><p>{p.overview}</p></div>
+                  <div class="txt"><div class="ttl"><h3>{p.title}</h3><div class="chips-row"><span class="cat" data-cat={p.category}>{categories[p.category]}</span>{p.badge && <span class="cat badge">{p.badge}</span>}</div></div><p>{p.overview}</p></div>
                 </a>
               ))}
             </div></div>
@@ -113,13 +113,6 @@ const rest = projects.filter((p) => !p.pinned);
     </dialog>
   </div>
 
-  {rest.length > 0 && (
-    <button class="more-hint" type="button" data-more-hint hidden>
-      <span>See {rest.length} more</span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-  )}
-
   <script>
     // "See more" case studies
     const moreBtn = document.querySelector<HTMLButtonElement>('[data-more-btn]');
@@ -128,26 +121,8 @@ const rest = projects.filter((p) => !p.pinned);
       const open = moreBox!.classList.toggle('open');
       moreBtn.setAttribute('aria-expanded', String(open));
       moreBtn.querySelector('.lbl')!.textContent = open ? 'See less' : `See ${moreBtn.dataset.count} more`;
-      syncHint();
     });
 
-    // Floating hint: while the Work cards are on screen and the real "See more" button is still below the fold, show a small pill that opens them
-    const hint = document.querySelector<HTMLButtonElement>('[data-more-hint]');
-    const workCard = document.querySelector('.card.work');
-    let workOn = false, btnOn = false;
-    function syncHint() {
-      if (!hint) return;
-      const open = moreBox!.classList.contains('open');
-      hint.hidden = !(workOn && !btnOn && !open);
-    }
-    if (hint && moreBtn && workCard) {
-      new IntersectionObserver(([e]) => { workOn = e.isIntersecting; syncHint(); }, { threshold: 0.15 }).observe(workCard);
-      new IntersectionObserver(([e]) => { btnOn = e.isIntersecting; syncHint(); }).observe(moreBtn);
-      hint.addEventListener('click', () => {
-        moreBtn.click();
-        moreBtn.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
-      });
-    }
     // Pills are scroll-links; the pill for the section in view turns periwinkle
     const pills = [...document.querySelectorAll<HTMLButtonElement>('.pill[data-target]')];
     const sections = pills.map((p) => document.getElementById(p.dataset.target!)!);

@@ -43,7 +43,7 @@ const slides = p.images?.length
         {p.industry && <div><dt>Industry</dt><dd>{p.industry}</dd></div>}
         {p.website && <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.website}</a></dd></div>}
       </dl>
-      <ul class="tags"><li class="cat-tag" data-cat={p.category}>{categories[p.category]}</li>{p.tags.map((t) => <li>{t}</li>)}</ul>
+      <ul class="tags"><li class="cat-tag" data-cat={p.category}>{categories[p.category]}</li>{p.badge && <li class="cat-tag badge">{p.badge}</li>}{p.tags.map((t) => <li>{t}</li>)}</ul>
     </header>
 
     <section class="card ph-body" style="--i:1">

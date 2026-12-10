@@ -27,6 +27,8 @@ export interface Project {
   colors: [string, string];
   /** Optional: square thumbnail for the home page, e.g. '/covers/maqsad.jpg'. A generated cover is drawn when empty. */
   cover?: string;
+  /** Optional extra label shown beside the category, e.g. 'Vibe coded'. */
+  badge?: string;
   /** Optional: real screens for the carousel, e.g. ['/work/maqsad/1.png']. Placeholders are drawn when empty. */
   images?: string[];
   overview: string;
@@ -130,6 +132,7 @@ export const projects: Project[] = [
     website: '',
     statement: 'Azeem’s Portfolio — a UI/UX design case study. Details coming soon.',
     tags: [],
+    badge: 'Vibe coded',
     cover: '/covers/azeems-portfolio.jpg',
     colors: ['#dcd9ee', '#9d97cf'],
     overview: 'Case study coming soon.',
