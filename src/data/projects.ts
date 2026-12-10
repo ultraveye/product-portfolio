@@ -48,6 +48,7 @@ export const projects: Project[] = [
     statement: 'Maqsad is a test-prep platform for Pakistani students, and I took its features from the first question to release.',
     tags: ['Edtech', 'Web + Android', 'Product ownership'],
     colors: ['#e9d8c4', '#c9a27a'],
+    images: ['/work/maqsad/first-fold.png', '/work/maqsad/attempted-state.png', '/work/maqsad/app-b.png', '/work/maqsad/bran.png'],
     overview: 'Maqsad is a Pakistani test-prep platform for medical, engineering, and business students, on web and Android. In my time there I went from designing screens to owning features end to end: the spec, real-life use, and getting them shipped with engineering.',
     problem: 'I started out treating a finished Figma file as the extent of my job, but a screen that looks right in Figma can still fail a student on a bad phone, on their tenth login, or on the night before a test.',
     process: [

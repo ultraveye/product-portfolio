@@ -13,9 +13,8 @@ const next = projects[(i + 1) % projects.length];
 // Carousel slides. Real images win; otherwise draw placeholder screens from the project colours.
 const kinds = ['phone', 'wide', 'swatch', 'phone', 'statement', 'phone'];
 const slides = p.images?.length
-  ? p.images.map((src) => ({ img: src, group: 'Screens', kind: 'wide' }))
+  ? p.images.map((src) => ({ img: src, group: 'Screens', kind: 'shot' }))
   : kinds.map((kind, n) => ({ img: '', kind, group: kind === 'phone' || kind === 'wide' ? 'Screens' : 'Details', n }));
-const groups = ['All', ...new Set(slides.map((s) => s.group))];
 ---
 <Plain title={`${p.title} — ${site.name}`}>
   <div class="stack proj-page">
@@ -55,15 +54,6 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
     </section>
 
     <section class="carousel" aria-label={`${p.title} screens`} style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}>
-      <div class="car-bar">
-        <div class="chips" role="group" aria-label="Filter">
-          {groups.map((g, k) => <button type="button" class="chip" data-group={g} aria-pressed={k === 0 ? 'true' : 'false'}>{g}</button>)}
-        </div>
-        <div class="arrows">
-          <button type="button" class="arrow" data-dir="-1" aria-label="Previous">←</button>
-          <button type="button" class="arrow" data-dir="1" aria-label="Next">→</button>
-        </div>
-      </div>
       <div class="track" tabindex="0">
         {slides.map((s: any) => (
           <figure class={`slide ${s.kind}`} data-group={s.group}>
@@ -88,16 +78,7 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
 
   const root = document.querySelector('.carousel')!;
   const track = root.querySelector<HTMLElement>('.track')!;
-  const chips = [...root.querySelectorAll<HTMLButtonElement>('.chip')];
   const slides = [...root.querySelectorAll<HTMLElement>('.slide')];
-
-  chips.forEach((c) => c.addEventListener('click', () => {
-    chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
-    slides.forEach((s) => { s.hidden = c.dataset.group !== 'All' && s.dataset.group !== c.dataset.group; });
-    track.scrollTo({ left: 0, behavior: 'smooth' });
-  }));
-  root.querySelectorAll<HTMLButtonElement>('.arrow').forEach((a) => a.addEventListener('click', () =>
-    track.scrollBy({ left: Number(a.dataset.dir) * track.clientWidth * 0.7, behavior: 'smooth' })));
 
   // First slide lines up with the cards above (left edge of .stack), at any width
   const stack = document.querySelector('.stack')!;
@@ -126,7 +107,6 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
   track.addEventListener('touchend', () => holdFor(3000), { passive: true });
   track.addEventListener('focusin', () => holdFor(1e9));
   track.addEventListener('focusout', () => holdFor(1200));
-  root.querySelectorAll('.arrow, .chip').forEach((b) => b.addEventListener('click', () => holdFor(4000)));
 
   const tick = (t: number) => {
     const dt = Math.min(64, t - (last || t)); last = t;

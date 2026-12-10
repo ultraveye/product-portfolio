@@ -159,12 +159,6 @@ a.proj { color: inherit; text-decoration: none; }
 
 /* Carousel (bottom of project page) — bleeds to the viewport edges */
 .carousel { scroll-margin-top: 90px; width: 100vw; margin-left: calc(50% - 50vw); padding: 24px 0 8px; }
-.car-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(1200px, 100% - 40px); margin: 0 auto 16px; }
-.chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chip, .arrow { font: inherit; cursor: pointer; border: 1.5px solid #111; background: rgba(255,255,255,.7); color: #111; border-radius: 999px; padding: 8px 18px; transition: background .3s, color .3s; }
-.chip[aria-pressed='true'] { background: #111; color: #fff; }
-.chip:hover:not([aria-pressed='true']), .arrow:hover { background: #fff; }
-.arrows { display: flex; gap: 8px; } .arrow { width: 44px; padding: 8px 0; }
 .track { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; padding: 0 max(20px, calc(50vw - 600px)) 16px; scrollbar-width: none; cursor: grab; outline: none; }
 .track::-webkit-scrollbar { display: none; }
 .track.drag { cursor: grabbing; scroll-snap-type: none; user-select: none; }
@@ -172,6 +166,8 @@ a.proj { color: inherit; text-decoration: none; }
 .slide[hidden] { display: none; }
 .slide img { height: 100%; width: auto; border-radius: 18px; }
 .slide.phone { width: min(380px, 78vw); }
+.slide.shot { width: auto; padding: 24px; background: #fff; }
+.slide.shot img { border-radius: 14px; max-width: none; box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
 .slide.wide { width: min(560px, 86vw); background: #f4f4f4; }
 .slide.swatch { width: min(300px, 70vw); padding: 0; }
 .slide.statement { width: min(420px, 80vw); background: var(--c1); }
@@ -283,9 +279,6 @@ button.pill.lk-roll { align-self: flex-start; border: 0; font: inherit; font-siz
   .ph-info .statement { font-size: 22px; }
   .ph-info dd { font-size: 16px; }
 
-  .car-bar { width: calc(100% - 28px); }
-  .chip, .arrow { padding: 6px 13px; font-size: 14px; }
-  .arrow { width: 38px; padding: 6px 0; }
   .slide { height: min(420px, 58vh); border-radius: 24px; padding: 18px; }
   blockquote { font-size: 64px; }
 
