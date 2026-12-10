@@ -51,12 +51,12 @@ const slides = p.images?.length
       <ul class="tags"><li class="cat-tag" data-cat={p.category}>{categories[p.category]}</li>{p.badge && <li class="cat-tag badge">{p.badge}</li>}{p.tags.map((t) => <li>{t}</li>)}</ul>
     </header>
 
-    <section class="card ph-body" style="--i:1">
-      <div><h2>Problem</h2><p>{p.problem}</p></div>
-      <div><h2>Process</h2><ol>{p.process.map((s) => <li>{s}</li>)}</ol></div>
-      <div><h2>Outcome</h2><p set:html={outcomeHtml} /></div>
+    {(p.problem || p.process.length > 0 || p.outcome || p.metrics.length > 0) && <section class="card ph-body" style="--i:1">
+      {p.problem && <div><h2>Problem</h2><p>{p.problem}</p></div>}
+      {p.process.length > 0 && <div><h2>Process</h2><ol>{p.process.map((s) => <li>{s}</li>)}</ol></div>}
+      {p.outcome && <div><h2>Outcome</h2><p set:html={outcomeHtml} /></div>}
       {p.metrics.length > 0 && <dl class="metrics">{p.metrics.map((m) => <div><dt>{m.value}</dt><dd>{m.label}</dd></div>)}</dl>}
-    </section>
+    </section>}
 
     <section class="carousel" aria-label={`${p.title} screens`} style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}>
       <div class="track" tabindex="0">

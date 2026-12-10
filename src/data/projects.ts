@@ -240,9 +240,9 @@ export const projects: Project[] = [
     cover: '/covers/rspace.jpg',
     colors: ['#e8e3c9', '#b9ae6f'],
     overview: 'Rspace is a dynamic coworking space in Lahore that came to me early on with a brand they’d outgrown. I worked on a new identity that better reflected who they were and what they aimed to be.',
-    problem: 'Write the problem this project set out to solve.',
-    process: ['Describe the first step of your process.', 'Describe what you made and tested.', 'Describe how it came together.'],
-    outcome: 'Write what changed because of your work.',
+    problem: '',
+    process: [],
+    outcome: '',
     metrics: [],
   },
 ];
