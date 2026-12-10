@@ -1,6 +1,6 @@
 ---
 import Plain from '../../layouts/Plain.astro';
-import { projects } from '../../data/projects';
+import { projects, categories } from '../../data/projects';
 import { site } from '../../data/site';
 
 export function getStaticPaths() {
@@ -41,21 +41,22 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
       <p class="eyebrow">{p.year} · {p.role}</p>
       <h1>{p.title}</h1>
       <p class="lede">{p.overview}</p>
-      <ul class="tags">{p.tags.map((t) => <li>{t}</li>)}</ul>
+      <ul class="tags"><li class="cat-tag" data-cat={p.category}>{categories[p.category]}</li>{p.tags.map((t) => <li>{t}</li>)}</ul>
     </header>
 
     <section class="card ph-body" style="--i:1">
       <div><h2>Problem</h2><p>{p.problem}</p></div>
       <div><h2>Process</h2><ol>{p.process.map((s) => <li>{s}</li>)}</ol></div>
       <div><h2>Outcome</h2><p>{p.outcome}</p></div>
-      <dl class="metrics">{p.metrics.map((m) => <div><dt>{m.value}</dt><dd>{m.label}</dd></div>)}</dl>
+      {p.metrics.length > 0 && <dl class="metrics">{p.metrics.map((m) => <div><dt>{m.value}</dt><dd>{m.label}</dd></div>)}</dl>}
     </section>
 
     <section class="card ph-info" style="--i:2">
       <dl>
         <div><dt>Role</dt><dd>{p.role}</dd></div>
-        <div><dt>Industry</dt><dd>{p.industry}</dd></div>
-        <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.website}</a></dd></div>
+        <div><dt>Type</dt><dd>{categories[p.category]}</dd></div>
+        {p.industry && <div><dt>Industry</dt><dd>{p.industry}</dd></div>}
+        {p.website && <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.website}</a></dd></div>}
       </dl>
       <p class="statement">{lead}<span>{lastWord}</span></p>
     </section>
@@ -77,7 +78,7 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
               s.kind === 'phone' ? <div class="mock"><div class="scr"><i></i><b></b><b class="s"></b><span></span><span></span></div></div> :
               s.kind === 'wide' ? <div class="pnl"><h4>{p.title}</h4><p>{p.summary}</p><em>I understand</em></div> :
               s.kind === 'swatch' ? <div class="swt"><u style="background:var(--c1)"><b>01</b></u><u style="background:var(--c2)"><b>02</b></u><u style="background:#0e0e0e"><b>Pure Black</b></u><u style="background:#f4f1ea;color:#111"><b>Off-White</b></u></div> :
-              <blockquote>{p.metrics[0].value}<small>{p.metrics[0].label}</small></blockquote>}
+              <blockquote>{p.metrics[0] ? p.metrics[0].value : p.title}<small>{p.metrics[0] ? p.metrics[0].label : categories[p.category]}</small></blockquote>}
           </figure>
         ))}
       </div>
@@ -108,7 +109,8 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
   // First slide lines up with the cards above (left edge of .stack), at any width
   const stack = document.querySelector('.stack')!;
   const align = () => {
-    const pad = Math.max(0, Math.round(stack.getBoundingClientRect().left - track.getBoundingClientRect().left));
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; // desktop page zoom
+    const pad = Math.max(0, Math.round((stack.getBoundingClientRect().left - track.getBoundingClientRect().left) / z));
     track.style.paddingLeft = track.style.paddingRight = track.style.scrollPaddingLeft = pad + 'px';
   };
   align(); addEventListener('resize', align);
