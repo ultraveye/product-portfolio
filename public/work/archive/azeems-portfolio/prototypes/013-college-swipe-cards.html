@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>College Swipe — Cards & Swipe</title>
+    <meta name="description" content="013 isolated down to just the deck: the tilted shell pile, the live cards, and the drag-to-swipe gesture with its verdict wash. No phone chrome, Reka bar, algorithm sheet, or Undo." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* ---- Stage — just wide enough for the card design (393) and tall enough
+           for the shell pile + live card, with the same coordinate space 013
+           uses so every child position below is a straight lift from it (only
+           the shell/card tops were shifted up by a constant 68px to close the
+           gap the topbar used to fill). No fill of its own — this is the
+           interaction (the pile + the drag gesture), not a screen, so there's
+           nothing behind the cards but the page.
+
+           overflow is visible, not clip: 013 clipped a swiped card at the
+           phone's own edge because the phone frame WAS the screen the card
+           was leaving. There's no phone here, so a committed card flies all
+           the way across the open page instead of vanishing the instant it
+           crosses this box's tight 393px width. */
+      .frame {
+        width: 393px;
+        height: 648px;
+        overflow: visible;
+        position: relative;
+        background: transparent;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* =========================================================================
+         DECK — four cream shells at fixed tilts (the "rest of the pile", static
+         in every source frame) plus the live cards on top of them.
+
+         Every card rotates about its TOP-LEFT corner: Paper exports rotation
+         with transform-origin 0% 0%, and the two swipe frames were measured in
+         that space, so matching it is what makes the held poses land exactly.
+         ========================================================================= */
+      .shell, .card {
+        position: absolute;
+        width: 333.84px;
+        height: 604.96px;
+        border-radius: 7.71874px;
+        border: 0.964842px solid #13261940;
+        overflow: clip;
+        transform-origin: 0% 0%;
+      }
+      .shell { background: #F2EFE5; will-change: transform; }
+      .card  { background: #FFFFFF; left: 29.01px; top: 27.02px; }
+
+      /* The live cards sit in their own layer so the shells stay behind them. */
+      .deck { position: absolute; inset: 0; }
+      .card { will-change: transform, opacity; }
+      .card.is-top { cursor: grab; }
+      .card.is-dragging { cursor: grabbing; }
+
+      /* ---- Card content ---- */
+      .avatar {
+        position: absolute; left: 22.19px; top: 22.19px;
+        width: 61.75px; height: 61.75px;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .avatar i { display: block; flex-shrink: 0; background-position: 50%; }
+
+      .head {
+        position: absolute; left: 22.19px; top: 99.38px; width: 203.58px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 3.86px;
+      }
+      /* Rank and name hug and are allowed to overrun the 203.58px column —
+         that is what the source does for the longer names (San Jose State). */
+      .rank {
+        width: max-content; white-space: pre; flex-shrink: 0;
+        color: #227322; font-size: 11.58px; font-weight: 700;
+        letter-spacing: 0.05em; line-height: 140%; text-transform: uppercase;
+      }
+      .name {
+        width: max-content; white-space: pre; flex-shrink: 0;
+        color: #132619; font-size: 23.16px; font-weight: 700; line-height: 100%;
+      }
+      .place {
+        align-self: stretch; flex-shrink: 0;
+        color: #132619A6; font-size: 15.44px; font-weight: 700; line-height: 120%;
+      }
+
+      /* Three hairlines, all on the same 22.19px lane. */
+      .rule { position: absolute; left: 22.19px; height: 0.964842px; background: #1326194D; }
+      .rule-1 { width: 287.52px; bottom: 421.64px; }
+      .rule-2 { width: 287.04px; bottom: 345.42px; }
+      .rule-3 { width: 287.52px; bottom: 269.20px; }
+
+      /* Stats — two columns on the 23.16 / 202.02 lanes, positioned from the
+         card's bottom edge exactly as the source exports them. */
+      .stat-label {
+        position: absolute; width: max-content;
+        color: #132619A6; font-size: 11.58px; font-weight: 700;
+        letter-spacing: 0.02em; line-height: 125%;
+      }
+      .stat-value {
+        position: absolute; width: max-content;
+        color: #132619; font-size: 30.87px; font-weight: 700;
+        letter-spacing: -0.02em; line-height: 113%;
+      }
+      .stat-value.is-match { color: #227322; }
+      .col-l { left: 23.16px; }
+      .col-r { left: 202.02px; }
+      .row-1-label { bottom: 393.16px; }
+      .row-1-value { bottom: 357.69px; }
+      .row-2-label { bottom: 320.80px; }
+      .row-2-value { bottom: 285.33px; }
+
+      /* ---- Overlap tags ---- */
+      .overlap {
+        position: absolute; left: 22.19px; top: 348.31px; width: 287.52px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 11.58px;
+      }
+      .overlap-head { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; }
+      .overlap-head .t { width: max-content; font-size: 15.44px; font-weight: 700; line-height: 110%; color: #132619; }
+      .overlap-head .n { width: max-content; font-size: 11.58px; font-weight: 700; line-height: 120%; color: #132619A6; }
+      /* Rows are explicit, not wrapped: the source breaks them by meaning
+         (a lone "Hand-on learning" row) and free wrapping would re-pack them. */
+      .tag-row { display: flex; align-items: center; gap: 7.72px; }
+      .tag {
+        display: flex; align-items: center; justify-content: center;
+        padding: 7.72px 11.58px;
+        border-radius: 57.8905px;
+        outline: 0.964842px solid #1326194D; outline-offset: -0.964842px;
+        color: #132619A6; font-size: 13.51px; font-weight: 700; line-height: 120%;
+        white-space: pre;
+      }
+
+      /* =========================================================================
+         VERDICTS — the wash that rides in with the swipe. Both are the source's
+         oklab gradients verbatim: the gradient line runs to 315deg (up-left), so
+         each one is solid at the top-left corner and falls away to the bottom
+         right, letting the card's own data ghost through.
+         ========================================================================= */
+      .verdict {
+        position: absolute; left: -0.98px; top: -0.96px;
+        width: 334px; height: 605px;
+        opacity: 0; will-change: opacity;
+      }
+      .verdict-like {
+        background-image: linear-gradient(in oklab 315.02deg,
+          oklab(48.9% -0.112 0.084 / 25%) 0%,
+          oklab(48.9% -0.112 0.084 / 60%) 15.55%,
+          oklab(48.9% -0.112 0.084) 78.21%);
+      }
+      .verdict-nope {
+        background-image: linear-gradient(in oklab 315.02deg,
+          oklab(100% 0 0 / 10%) 0%,
+          oklab(97.6% .0002 0.007 / 50%) 15.55%,
+          oklab(95.2% -.0007 0.014) 78.21%);
+      }
+      .like-copy {
+        position: absolute; left: 24.18px; top: 24.34px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+      }
+      .like-check {
+        display: flex; align-items: center; justify-content: center; padding: 12px;
+        border-radius: 90px; outline: 2px solid #F2EFE5; outline-offset: -2px;
+      }
+      .like-copy .t { width: 213px; color: #F9F7F2; font-size: 24px; font-weight: 700; line-height: 100%; }
+      /* Right-aligned, hugging the card's own 22.19px gutter. */
+      .nope-copy {
+        position: absolute; right: 22.19px; top: 23.68px;
+        display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+      }
+      .nope-copy .t { width: max-content; color: #132619; font-size: 24px; font-weight: 700; line-height: 100%; }
+      .nope-copy .s { width: max-content; color: #132619A6; font-size: 16px; font-weight: 700; line-height: 110%; }
+    </style>
+  </head>
+  <body>
+    <div class="frame" id="frame">
+      <!-- Four cream shells, tilted exactly as the source pile is. -->
+      <div class="shell" style="left: 50.20px;  top: 16.00px;  rotate: 4deg;"></div>
+      <div class="shell" style="left: 39.67px;  top: 21.38px;  rotate: 2deg;"></div>
+      <div class="shell" style="left: 19.20px;  top: 32.92px;  rotate: -2deg;"></div>
+      <div class="shell" style="left: 9.93px;   top: 39.29px;  rotate: -4deg;"></div>
+
+      <!-- Live cards are built from the data table below. -->
+      <div class="deck" id="deck"></div>
+    </div>
+
+    <script>
+      /* ======================================================================
+         DATA — one entry per college, in deck order.
+         `logo` carries its own box because each crest is a different shape in
+         the source (Brown is contained, the other two cover).
+         ====================================================================== */
+      const COLLEGES = [
+        {
+          logo: 'width:61.75px;height:61.75px;background-size:cover;background-image:url(assets/013-COLLEGE-SWIPE/cal-poly-humboldt.png)',
+          rank: '#13 Best Colleges for Cost',
+          name: 'Cal Poly Humboldt',
+          place: 'Humboldt, CA',
+          acceptance: '65%', match: '78%', type: 'University', cost: '$23,150',
+          count: '8 out of 14 tags',
+          tags: [['California', 'West Coast'], ['Engineering', 'Under $30K'], ['Hand-on learning'], ['Leadership', 'Football', 'Debate']],
+        },
+        {
+          logo: 'width:54.89px;height:54.89px;background-size:contain;background-repeat:no-repeat;background-image:url(assets/013-COLLEGE-SWIPE/brown.png)',
+          rank: '#4 Best Colleges for Engineering',
+          name: 'Brown University',
+          place: 'Providence, RI',
+          acceptance: '8%', match: '32%', type: 'University', cost: '$9,872',
+          count: '6 out of 14 tags',
+          tags: [['Engineering', 'Under $30K'], ['Public school', 'Prestige'], ['Leadership', 'Debate']],
+        },
+        {
+          logo: 'width:66.04px;height:55.22px;background-size:cover;background-image:url(assets/013-COLLEGE-SWIPE/san-jose-state.png)',
+          rank: '#19 Best Colleges in California',
+          name: 'San Jose State University',
+          place: 'San Jose, CA',
+          acceptance: '24%', match: '64%', type: 'University', cost: '$29,122',
+          count: '9 out of 14 tags',
+          tags: [['California', 'West Coast'], ['Engineering', 'Under $30K'], ['Public school', 'Urban campus'], ['Leadership', 'Football', 'Debate']],
+        },
+      ];
+
+      const CHECK_SVG =
+        '<div class="ico" style="width:24px;height:24px;position:relative;overflow:clip">' +
+        '<svg viewBox="0 0 16 11" style="position:absolute;left:16.6667%;top:25%;width:66.6667%;height:45.8333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M16.000 0.000C16.000 0.000 5.000 11.000 5.000 11.000C5.000 11.000 0.000 6.000 0.000 6.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></div>';
+
+      function cardHTML(c) {
+        const tags = c.tags
+          .map((row) => '<div class="tag-row">' + row.map((t) => '<div class="tag">' + t + '</div>').join('') + '</div>')
+          .join('');
+        return (
+          '<div class="avatar"><i style="' + c.logo + '"></i></div>' +
+          '<div class="head">' +
+            '<div class="rank">' + c.rank + '</div>' +
+            '<div class="name">' + c.name + '</div>' +
+            '<div class="place">' + c.place + '</div>' +
+          '</div>' +
+          '<div class="rule rule-1"></div><div class="rule rule-2"></div><div class="rule rule-3"></div>' +
+          '<div class="stat-label col-l row-1-label">Acceptance rate</div>' +
+          '<div class="stat-value col-l row-1-value">' + c.acceptance + '</div>' +
+          '<div class="stat-label col-r row-1-label">Overall match</div>' +
+          '<div class="stat-value col-r row-1-value is-match">' + c.match + '</div>' +
+          '<div class="stat-label col-l row-2-label">Institution type</div>' +
+          '<div class="stat-value col-l row-2-value">' + c.type + '</div>' +
+          '<div class="stat-label col-r row-2-label">Avg. Cost after Aid</div>' +
+          '<div class="stat-value col-r row-2-value">' + c.cost + '</div>' +
+          '<div class="overlap">' +
+            '<div class="overlap-head"><div class="t">Where you overlap</div><div class="n">' + c.count + '</div></div>' +
+            tags +
+          '</div>' +
+          '<div class="verdict verdict-like"><div class="like-copy">' +
+            '<div class="like-check">' + CHECK_SVG + '</div>' +
+            '<div class="t">Added to your list</div>' +
+          '</div></div>' +
+          '<div class="verdict verdict-nope"><div class="nope-copy">' +
+            '<div class="t">Not for you</div>' +
+            '<div class="s">We\'ll show you fewer like this</div>' +
+          '</div></div>'
+        );
+      }
+
+      /* ======================================================================
+         SETUP
+         ====================================================================== */
+      const deck = document.getElementById('deck');
+      const shells = gsap.utils.toArray('.shell');
+      /* Each shell's own designed tilt (4, 2, -2, -4deg from the markup),
+         captured before GSAP touches them. Both reset() and settleShells()
+         below used to treat 0deg as the resting baseline for every shell —
+         overwriting these tilts back to flat the instant either one ran,
+         which is most of the time (every commit calls settleShells(), and
+         every load/replay calls reset()). Restoring the actual fan means
+         reading it back to THIS, never hardcoding 0. */
+      const shellBaseRotate = shells.map((s) => parseFloat(s.style.rotate) || 0);
+
+      /* Where a committed card ends up, measured against the resting card
+         (left 29.01, top 27.02, 0deg) in its own top-left rotation space.
+         Both directions fall DOWN and only tip a little further than the
+         card's drag tilt caps out at — a heavy card tips off an edge, it
+         doesn't lift away or spin. The x values are deliberately far: the
+         card rotates about its top-left, which swings the opposite bottom
+         corner back toward the middle of the frame, so it has to travel well
+         past the edge to actually be gone. That is what lets the exit run
+         with no opacity fade at all — a card that dissolves reads as
+         weightless. */
+      const EXIT = {
+        like: { x: 620, y: 150, rot: 15 },
+        nope: { x: -620, y: 150, rot: -13 },
+      };
+
+      /* HELD is a waypoint on the way to EXIT, not a second destination — the
+         swipe snaps here first and pauses, verdict fully on, so it actually
+         gets read before the card is gone (reference: a swiped Slack message
+         locks in place for a beat before the next one takes over). Less
+         travel and less tilt than EXIT, since EXIT is what it keeps
+         continuing on to once the pause breaks — the tilt has to still have
+         room to grow or the second leg reads as a snap-back. */
+      const HELD = {
+        like: { x: 260, y: 50, rot: 10 },
+        nope: { x: -260, y: 50, rot: -9 },
+      };
+
+      const THRESHOLD = 88;   // px of travel that commits the swipe
+      const ROT_PER_PX = 0.075; // drag tilt, tuned so ~THRESHOLD lands on the held pose
+      const ROT_MAX = 16;     // drag tilt ceiling — a heavy card resists spinning
+      const DRAG_SAG = 0.06;  // px of dip per px pulled sideways (mass hanging)
+      /* The next card's resting pose is not an arbitrary small offset — it is
+         the frontmost shell's own geometry, expressed as a transform relative
+         to the card's own CSS left/top. Both shell and card were shifted up by
+         the same 68px to close the old topbar gap, so this DIFFERENCE is
+         unchanged from 013's original numbers. The four static shells fan out
+         at different offsets and alternating rotation to read as "the rest of
+         the pile" — landing the live next-card exactly on shell #1 makes the
+         hand-off seamless: what looks like the top of the pile IS that card. */
+      const NEXT = { x: 50.2 - 29.01, y: 16.0 - 27.02, rotation: 4 };
+
+      /* Tempo. Every duration and timeline offset below is written at its
+         original value and passed through d(), so the whole piece re-times from
+         this one number — the relative rhythm between beats is preserved.
+         1 = the first pacing; lower is quicker. */
+      const TEMPO = 0.8;
+      const d = (sec) => +(sec * TEMPO).toFixed(3);
+
+      let cards = [];         // live card elements, last entry = top of deck
+      let index = 0;          // next college to deal
+      let busy = false;
+
+      function makeCard(college) {
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.innerHTML = cardHTML(college);
+        el.__like = el.querySelector('.verdict-like');
+        el.__nope = el.querySelector('.verdict-nope');
+        el.__college = college;
+        return el;
+      }
+
+      /* Two cards are mounted at a time: the one you can grab, and the one
+         waiting underneath at the NEXT pose (see above) — sitting exactly
+         where the frontmost shell sits, so it reads as part of the same
+         pile, not a separate hidden layer. */
+      function mount() {
+        while (cards.length < 2) {
+          const el = makeCard(COLLEGES[index++ % COLLEGES.length]);
+          deck.insertBefore(el, deck.firstChild); // new cards go UNDER
+          cards.unshift(el);
+          gsap.set(el, { x: NEXT.x, y: NEXT.y, rotation: NEXT.rotation, scale: 1, opacity: 1 });
+        }
+        restack();
+      }
+
+      function restack() {
+        cards.forEach((el, i) => {
+          const top = i === cards.length - 1;
+          el.classList.toggle('is-top', top);
+          if (top) gsap.set(el, { x: 0, y: 0, rotation: 0, scale: 1 });
+        });
+      }
+
+      function topCard() { return cards[cards.length - 1] || null; }
+
+      /* A card leaving is a card lifting off the pile — the shells get a small
+         settle so the stack reads as physical, then return to the designed
+         pose. The nudge is relative ('+=' / '-=') to each shell's OWN tilt,
+         not an absolute value — an absolute one, however small, replaces the
+         fan with whatever number is written here, which is what previously
+         flattened every shell to ~0deg on the very first swipe. */
+      function settleShells() {
+        shells.forEach((s, i) => {
+          const nudge = i % 2 ? -0.45 : 0.45;
+          gsap.timeline()
+            .to(s, { y: 2.2, rotate: '+=' + nudge, duration: d(0.13), ease: 'power2.in', delay: d(i * 0.035) })
+            .to(s, { y: 0, rotate: '-=' + nudge, duration: d(0.75), ease: 'power3.out' });
+        });
+      }
+
+      /* ======================================================================
+         SWIPE
+         ====================================================================== */
+      function commit(dir, opts) {
+        const el = topCard();
+        if (!el || busy) return null;
+        const fromDrag = opts && opts.fromDrag;
+        busy = true;
+
+        const exit = EXIT[dir];
+        const held = HELD[dir];
+        const overlay = dir === 'like' ? el.__like : el.__nope;
+        const next = cards[cards.length - 2] || null;
+
+        cards.pop();
+        el.classList.remove('is-top', 'is-dragging');
+
+        const tl = gsap.timeline({
+          onComplete: () => {
+            busy = false;
+            mount();
+          },
+        });
+
+        const sign = dir === 'like' ? 1 : -1;
+
+        /* THREE beats, not one continuous swipe: snap to HELD, pause there
+           with the verdict fully on, then keep going to EXIT and disappear.
+           x and rotation are set in the SAME tween within each leg — not two
+           tweens that merely share an ease name — so one eased progress curve
+           drives both and they can't drift into "finishes rotating, then
+           translates."
+
+           A thrown card (fromDrag) keeps tipping the way the hand was already
+           turning it for the snap — rotation is relative to wherever it
+           already is. A driven commit has no hand behind it, so it rotates
+           straight to the measured HELD angle instead. Either way the second
+           leg (HELD -> EXIT) rotates to the absolute exit angle: by then the
+           card is already close to it, so this only ever adds a little more
+           tilt, never snaps backward. */
+        const snapRotate = fromDrag ? { rotation: '+=' + 4 * sign } : { rotation: held.rot };
+        const snap = fromDrag ? d(0.22) : d(0.3);   // quick — the hand or the drive gets it there
+        const wash = fromDrag ? d(0.14) : d(0.22);  // verdict fades in over the snap
+        const holdTime = fromDrag ? d(0.32) : d(0.4); // the beat — a blip, not a stop
+        const fall = d(0.26);                        // the pause breaks and it's gone
+
+        tl.to(overlay, { opacity: 1, duration: wash, ease: 'power1.out' }, 0)
+          .to(el, { x: held.x, y: held.y, ...snapRotate, duration: snap, ease: 'power2.out' }, 0)
+          .to({}, { duration: holdTime })
+          .to(el, { x: exit.x, y: exit.y, rotation: exit.rot, duration: fall, ease: 'power1.in' })
+          .add(() => { el.remove(); });
+
+        // The card underneath rises out of the NEXT pose — unfanning back to
+        // flat (x, y AND rotation, not just scale) — and settles into the
+        // slot the departing card vacated.
+        if (next) {
+          tl.to(next, { x: 0, y: 0, rotation: 0, scale: 1, duration: d(0.52), ease: 'power2.out' }, d(0.04));
+        }
+        // The pile takes the weight the moment the card actually leaves.
+        tl.add(settleShells, d(0.02));
+
+        return tl;
+      }
+
+      /* ---- Pointer drag. Raw pointer events rather than Draggable: the card
+           rotates about its top-left like the source poses do, and the offline
+           recorder drives the demo hooks below instead of synthesising input. ---- */
+      let drag = null;
+
+      function onDown(e) {
+        if (busy) return;
+        const el = topCard();
+        if (!el || !el.contains(e.target)) return;
+        drag = { el, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
+        el.classList.add('is-dragging');
+        el.setPointerCapture?.(e.pointerId);
+        gsap.ticker.add(paintDrag);
+      }
+
+      // pointermove can fire several times per rendered frame (a bursty
+      // trackpad or high-polling-rate mouse) — writing to the card on every
+      // single event, out of step with the frames the browser actually
+      // paints, is what read as janky. Just record the latest delta here;
+      // paintDrag applies it once per tick on GSAP's own ticker instead, so
+      // the card updates in lockstep with the render loop.
+      function onMove(e) {
+        if (!drag) return;
+        drag.x = e.clientX - drag.startX;
+        drag.y = e.clientY - drag.startY;
+      }
+
+      function paintDrag() {
+        if (drag) paint(drag.el, drag.x, drag.y);
+      }
+
+      /* The tilt is capped and the card dips as it is pulled sideways, so it
+         behaves like something with mass hanging off the hand rather than a
+         weightless sheet that spins freely. */
+      function paint(el, x, y) {
+        gsap.set(el, {
+          x,
+          y: y * 0.45 + Math.abs(x) * DRAG_SAG,
+          rotation: gsap.utils.clamp(-ROT_MAX, ROT_MAX, x * ROT_PER_PX),
+        });
+        const t = gsap.utils.clamp(0, 1, Math.abs(x) / THRESHOLD);
+        gsap.set(el.__like, { opacity: x > 0 ? t : 0 });
+        gsap.set(el.__nope, { opacity: x < 0 ? t : 0 });
+      }
+
+      function onUp() {
+        if (!drag) return;
+        gsap.ticker.remove(paintDrag);
+        const { el, x } = drag;
+        drag = null;
+        el.classList.remove('is-dragging');
+        if (Math.abs(x) >= THRESHOLD) {
+          commit(x > 0 ? 'like' : 'nope', { fromDrag: true });
+        } else {
+          // Under the threshold: drops back onto the pile and settles once —
+          // a damped landing, not an elastic wobble.
+          gsap.to(el, { x: 0, y: 0, rotation: 0, duration: d(0.52), ease: 'back.out(1.3)' });
+          gsap.to([el.__like, el.__nope], { opacity: 0, duration: d(0.24), ease: 'power2.out' });
+        }
+      }
+
+      deck.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+
+      /* ======================================================================
+         RESET
+         ====================================================================== */
+      function reset() {
+        gsap.globalTimeline.clear();
+        deck.innerHTML = '';
+        cards = [];
+        index = 0;
+        busy = false;
+        drag = null;
+        // Each shell back to ITS OWN designed tilt, not a shared 0.
+        shells.forEach((s, i) => gsap.set(s, { x: 0, y: 0, rotate: shellBaseRotate[i] }));
+        mount();
+      }
+
+      /* Individual beats, exposed the way 013's own __demoCollegeSwipe is, so a
+         hand-written storyboard can drive them one at a time on the recorder's
+         own clock. `drag` reproduces a real gesture (partial pull, then
+         release) without synthesising pointer events. */
+      window.__demoCollegeSwipe = {
+        reset,
+        like: () => commit('like'),
+        nope: () => commit('nope'),
+
+        // Pull the top card to `x` over `dur`, verdict ramping as it goes.
+        drag(x, dur) {
+          const el = topCard();
+          if (!el) return null;
+          const proxy = { x: 0 };
+          return gsap.to(proxy, {
+            x,
+            duration: dur == null ? d(0.5) : dur,
+            ease: 'power2.out',
+            onUpdate: () => paint(el, proxy.x, proxy.x * 0.12),
+          });
+        },
+        release(x) {
+          const el = topCard();
+          if (!el) return null;
+          if (Math.abs(x) >= THRESHOLD) return commit(x > 0 ? 'like' : 'nope', { fromDrag: true });
+          // Same damped landing the real pointer release uses, so a recorded
+          // gesture and a hand-driven one settle identically.
+          gsap.to([el.__like, el.__nope], { opacity: 0, duration: d(0.24), ease: 'power2.out' });
+          return gsap.to(el, { x: 0, y: 0, rotation: 0, duration: d(0.52), ease: 'back.out(1.3)' });
+        },
+
+        // Whole walkthrough as one timeline: card 1 → right swipe → card 2 →
+        // left swipe → card 3 settles. The trailing pad has to clear the
+        // second commit's OWN snap+hold+fall (~1.76 pre-tempo seconds) since
+        // that runs on its own independent timeline commit() returns, not
+        // nested inside this one.
+        play() {
+          reset();
+          return gsap.timeline()
+            .call(() => commit('like'), null, d(0.7))
+            .call(() => commit('nope'), null, d(3.1))
+            .to({}, { duration: d(1.9) }, d(3.1));
+        },
+
+        /* Recording take: three swipes round a three-college deck, so the last
+           frame is the first frame again (Brown on top, San Jose State
+           waiting underneath, the pile settled) and a looped <video> has no
+           visible seam. The tail only clears the final swipe's own
+           snap + hold + fall and the pile settling. */
+        cycle() {
+          reset();
+          return gsap.timeline()
+            .call(() => commit('like'), null, d(0.5))
+            .call(() => commit('nope'), null, d(2.9))
+            .call(() => commit('like'), null, d(5.3))
+            .to({}, { duration: d(1.2) }, d(5.3));
+        },
+
+        /* Seamless browsing loop: like, nope, like, nope... with no reset in
+           between. mount() deals the colleges round and round, so the card
+           that comes up after the last one is simply the first again and the
+           pile never visibly restarts. Same beat spacing as play(). */
+        loop() {
+          reset();
+          return gsap.timeline({ repeat: -1, delay: d(0.7) })
+            .call(() => commit('like'), null, 0)
+            .call(() => commit('nope'), null, d(2.4))
+            .to({}, { duration: d(2.4) }, d(2.4));
+        },
+      };
+
+      // Recording hook — same convention as 013 itself. Called at t=0 by the
+      // storyboard so the sequence lines up with the recording's first frame.
+      window.__recordSettle = function () {
+        window.__demoCollegeSwipe.cycle();
+      };
+      // Minimum seconds Save Recording must capture: the cycle's full length.
+      window.__recordHoldHint = 5.2;
+
+      reset();
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.6, () => window.__demoCollegeSwipe.loop());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

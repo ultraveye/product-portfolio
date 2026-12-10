@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Account Swipe</title>
+    <meta name="description" content="Drag horizontally between Checking, Spending and Investment. The backdrop, header parallax and nav pill all track the finger continuously, then snap on release." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens transcribed from the Paper file
+         app.paper.design/file/01KTNVZ6W38AVGX9VKM75DP8CA (1-0/2-0)
+         ============================================================ */
+      :root {
+        --purple:  #2A0053;
+        --lilac:   #D5ABFF;
+        --muted:   #A29BA8;   /* row dates, secondary amounts */
+        --muted-a: #00000080;  /* card subtitles */
+        --green:   #33A035;
+        --red:     #BE0000;
+        --rule:    #EDEDED;
+        --grey-card: #F8F8F8;
+        --gutter: 16px;
+        --content: 361px;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      .frame {
+        position: relative;
+        width: 393px;
+        height: 852px;
+        border-radius: 48px;
+        overflow: clip;
+        /* ABC Diatype is licensed and installed locally — same convention as
+           004–026, which name the family and fall back to the system stack. */
+        font-family: "ABC Diatype", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-synthesis: none;
+        color: #000;
+        user-select: none;
+        touch-action: pan-y;
+        cursor: grab;
+      }
+      .frame.dragging { cursor: grabbing; }
+      .abs { position: absolute; }
+
+      /* ---- Backdrop. Interpolated in oklab exactly as Paper exports it;
+             the sRGB approximation the older studies use banded noticeably
+             through the pale end of the ramp. ---- */
+      .sky { left: 0; top: 0; width: 393px; height: 852px; z-index: 0; }
+      .sky-0 {
+        background-image: linear-gradient(in oklab 180deg,
+          oklab(66.6% -0.044 -0.098) 0%,  oklab(75.5% -0.043 -0.097) 20%,
+          oklab(80.5% -0.042 -0.094) 40%, oklab(82.4% -0.039 -0.086) 60%,
+          oklab(84.8% -0.033 -0.073) 80%, oklab(89.9% -0.021 -0.048) 87.5%);
+      }
+      .sky-1 {
+        background-image: linear-gradient(in oklab 180deg,
+          oklab(67.8% -0.041 -0.100) 0%,  oklab(76.4% -0.040 -0.099) 20%,
+          oklab(81.2% -0.039 -0.096) 40%, oklab(83.0% -0.036 -0.088) 60%,
+          oklab(85.3% -0.030 -0.075) 80%, oklab(90.2% -0.019 -0.050) 87.5%);
+      }
+      /* The Investment export carries its own nine-stop ramp rather than the
+         six-stop one the other two screens share. */
+      .sky-2 {
+        background-image: linear-gradient(in oklab 180deg,
+          oklab(70.9% -0.050 -0.094) 16.35%, oklab(77.9% -0.038 -0.070) 33.51%,
+          oklab(80.6% -0.034 -0.060) 46.15%, oklab(83% -0.024 -0.051) 56.73%,
+          oklab(86% -0.020 -0.040) 63.46%,   oklab(88% -0.017 -0.041) 73.08%,
+          oklab(89.7% -0.014 -0.031) 82.69%, oklab(91.2% -0.011 -0.029) 92.31%,
+          oklab(93.4% -0.004 -0.013) 100%);
+      }
+
+      /* ---- Status bar (fixed chrome) ---- */
+      .status { left: 0; top: 0; width: 393px; height: 60px; overflow: clip; z-index: 10; }
+      .island { left: 133px; top: 12px; width: 126px; height: 36px; border-radius: 100px; background: #000; }
+      .time-vec { left: 49px; top: 23px; }
+      .sig  { left: 280px; top: 24px; }
+      .wifi { left: 307px; top: 23px; }
+      .batt { left: 333px; top: 24px; width: 28px; height: 14px; }
+      .batt-shell { position: absolute; inset: 0; width: 25px; border: 1px solid #000; border-radius: 5px; opacity: 0.35; }
+      .batt-fill  { position: absolute; left: 7.14286%; top: 14.2857%; width: 75%; height: 71.4286%; background: #000; border-radius: 3px; }
+      .batt-nub   { position: absolute; left: 92.8571%; top: 35.7143%; opacity: 0.35; }
+
+      /* ---- Track: three screens side by side ---- */
+      .track { left: 0; top: 0; width: 1179px; height: 852px; z-index: 1; will-change: transform; }
+      .screen { position: absolute; top: 0; width: 393px; height: 852px; }
+      /* Two depth planes per screen — the head trails the body on the drag. */
+      .plane { position: absolute; inset: 0; will-change: transform, opacity; }
+      /* Static, so the render loop never has to re-assert it. */
+      .plane.body { transform-origin: 50% 42%; }
+
+      /* ---- Shared row: the 16px-gutter, 361px-wide split rows the file uses
+             for the label, the balance and the FX strip. ---- */
+      .row {
+        position: absolute; left: var(--gutter); width: var(--content);
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .scr-label { color: #fff; font-size: 20px; font-weight: 400; letter-spacing: -0.01em; line-height: 100%; }
+      .avatar {
+        width: 32px; height: 32px; border-radius: 90px; flex-shrink: 0;
+        background-image: url(assets/028-ACCOUNT-SWIPE/avatar.jpg);
+        background-position: 30.36% 5.34%;
+        background-size: 399% 289.86%;
+        background-repeat: no-repeat;
+      }
+      .balance { color: #fff; font-size: 64px; font-weight: 700; line-height: 90%; }
+      .icon24 { position: relative; width: 24px; height: 24px; overflow: clip; flex-shrink: 0; }
+
+      /* FX strip */
+      .fx-pill {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        border-radius: 90px; background: #FFFFFF42; backdrop-filter: blur(32px);
+        padding: 8px 12px 8px 8px;
+      }
+      .fx-badge {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        width: 28px; padding: 4px; border-radius: 60px; background: #fff;
+        color: var(--purple); font-size: 16px; font-weight: 500; line-height: 20px;
+      }
+      .fx-text { color: #fff; font-size: 16px; font-weight: 500; line-height: 20px; }
+      .visa {
+        position: relative; width: 56px; height: 36px; flex-shrink: 0; overflow: clip;
+        background: #fff; border-radius: 8px; border: 0.166667px solid #00000030;
+      }
+      /* Not centred in the tile — these are the export's own offsets. */
+      .visa svg { position: absolute; left: 24.1106px; top: 6.4974px; overflow: visible; }
+
+      /* ---- Cards ---- */
+      .card { position: absolute; left: var(--gutter); width: var(--content); background: #fff; border-radius: 16px; }
+      .card-title { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; }
+      .card-sub   { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: var(--muted-a); }
+
+      /* Referral card */
+      .referral { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px 16px; }
+      .referral .copy { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: 1 1 254.5px; min-width: 0; }
+      /* The four faces are a scattered cluster, not a linear stack — each one
+         is placed absolutely and later siblings paint over earlier ones. */
+      .cluster { position: relative; width: 58.5px; height: 60px; flex-shrink: 0; border-radius: 135px; }
+      .cluster > div {
+        position: absolute; display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+      }
+      .f-a  { left: 6.09px;  top: 36.91px; width: 20.86px; padding: 4.17px; border-radius: 93.854px;  background: var(--lilac);  color: var(--purple); font-size: 12.51px; line-height: 12.5139px; }
+      .f-r  { left: 34.59px; top: 7.22px;  width: 19px;    padding: 3.8px;  border-radius: 85.5114px; background: var(--green);  color: #fff;          font-size: 11.4px;  line-height: 11.4015px; }
+      .f-h  { left: 0.15px;  top: 1.28px;  width: 32.07px; height: 32.07px; padding: 4.01px; border-radius: 90.1878px; background: var(--purple); color: var(--lilac); font-size: 16.03px; line-height: 12.025px; }
+      .f-6  { left: 29.84px; top: 28.6px;  width: 28.5px;  height: 28.5px;  padding: 3.56px; border-radius: 80.167px;  background: #0000001A;     color: var(--muted-a); font-size: 14px; line-height: 10.6889px; }
+      .cluster > div { font-weight: 500; }
+
+      /* Transaction list */
+      .tx-card { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; }
+      .tx-head { align-self: stretch; display: flex; align-items: center; justify-content: space-between; min-width: 0; }
+      .tx-group { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+      .tx-row {
+        align-self: stretch; display: flex; align-items: center; justify-content: space-between;
+        height: 62px; padding-block: 12px; border-radius: 8px; flex-shrink: 0; min-width: 0;
+      }
+      .tx-left { display: flex; align-items: center; gap: 12px; }
+      /* The icon is a 48px-tall pill, not a circle. */
+      .tx-ico {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        height: 48px; padding: 8px 12px; border-radius: 32px;
+      }
+      .tx-ico.out { background: #BE00001A; }
+      .tx-ico.in  { background: #33A0351A; }
+      .tx-ico.in .icon24 { rotate: 180deg; transform-origin: 50% 50%; }
+      .tx-meta { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; }
+      .tx-name { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; }
+      .tx-name.clamp { width: 140px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+      .tx-date { font-size: 16px; font-weight: 400; letter-spacing: -0.01em; line-height: 100%; color: var(--muted); }
+      .tx-amt  { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+      .tx-amt .p1 { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; white-space: nowrap; }
+      .tx-amt .p2 { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: var(--muted); white-space: nowrap; }
+      .rule { flex-shrink: 0; width: 329px; height: 1px; overflow: visible; }
+
+      /* ---- Spending ---- */
+      /* The card face. `overflow: clip` keeps the dashed figure, which is far
+         larger than the card, inside the rounded rect. */
+      .card-art {
+        left: 16px; top: 190px; width: 361.67px; height: 217px;
+        border-radius: 13.56px; overflow: clip; background: #fff;
+        border: 1.00463px solid #00000030;
+      }
+
+      .chip-row {
+        left: 26px; width: 341px;
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .chip-group { display: flex; align-items: center; gap: 12px; }
+      .chip {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        height: 32px; padding: 8px 12px; border-radius: 90px; background: #EEEEEE;
+        color: #000; font-size: 14px; font-weight: 400; letter-spacing: -0.01em; line-height: 100%;
+      }
+      /* The 32px tap target is narrower than its own 16px glyph plus padding —
+         the export lets the icon overflow, centred. */
+      .eye-btn {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        width: 32px; padding: 8px 12px; border-radius: 90px;
+        background: #FFFFFF1A; flex-shrink: 0;
+      }
+      .icon16 { position: relative; width: 16px; height: 16px; overflow: clip; flex-shrink: 0; }
+      .icon16 svg { position: absolute; overflow: visible; }
+
+      .section-label { position: absolute; left: var(--gutter); color: #fff; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; }
+      .section-label.sm { font-size: 16px; }
+
+      /* ---- The peeking transaction stack ---- */
+      .stack-card {
+        position: absolute; left: calc(50% + 0px); translate: -50%;
+        display: flex; align-items: center; gap: 12px;
+        padding: 12px 16px; border-radius: 16px; background: #fff;
+      }
+      .sc-copy {
+        display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+        flex: 1 1 192px; min-width: 0;
+      }
+      .sc-name { color: #000; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; }
+      /* Muted at 50% black here, not the #A29BA8 the Checking rows use. */
+      .sc-date { color: var(--muted-a); font-size: 16px; font-weight: 400; letter-spacing: -0.01em; line-height: 100%; }
+      .sc-amt  { color: #000; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; width: max-content; }
+      .logo-img { position: absolute; left: 3.99px; top: 5.99px; width: 44px; height: 41px; background-position: 50%; background-size: cover; }
+
+      /* ---- Investment ---- */
+      .logo-tile {
+        position: relative; width: 56px; height: 56px; flex-shrink: 0; overflow: clip;
+        background: #fff; border: 2.01199px solid #EEEEEE; border-radius: 16.0959px;
+      }
+      /* The export sits this screen's header a uniform 8px above the other
+         two (label 74, balance 108, avatar 68 against their 82 / 116 / 76).
+         Held level with them here so the balance does not slide vertically
+         while the two headers cross-fade. Add 8px back to each to return to
+         the export exactly. */
+      .inv-label   { left: 16px; top: 82px; color: #fff; font-size: 20px; font-weight: 500; letter-spacing: -0.3px; line-height: 100%; }
+      .inv-balance { left: 16px; top: 116px; width: 319px; color: #fff; font-size: 64px; font-weight: 700; letter-spacing: -0.3px; line-height: 90%; }
+      .inv-avatar  { left: 345px; top: 76px; }
+
+      /* Sits on the same line as Checking's FX row so the gap below the
+         balance matches across screens: balance ends at 173.6, this starts at
+         190, giving the same 16.4px. (The export had 174, which the levelled
+         header closed to a 0.4px gap.) */
+      .gain-pill {
+        left: calc(50% - 119px); top: 190px; translate: -50%;
+        display: flex; align-items: center; gap: 4px;
+        padding: 4px 8px 4px 4px; border-radius: 90px; background: #FFFFFF26;
+      }
+      .gain-badge { display: flex; align-items: center; padding: 3px 6px; border-radius: 67.5px; background: #33C75A; }
+      .gain-pill span { color: #fff; font-size: 14px; font-weight: 700; line-height: 18px; }
+      .spark { left: 0; top: 210px; overflow: visible; }
+
+      /* ---- The two stat tiles ---- */
+      .stat-card {
+        position: absolute; top: 299px; width: 174px; height: 190px; padding: 16px;
+        display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+        background: #fff; border-radius: 16.5128px;
+      }
+      .money-tile {
+        position: relative; width: 56px; height: 56px; flex-shrink: 0; overflow: clip;
+        background: #EEEEEEED; border: 2.01199px solid #EEEEEE; border-radius: 16.0959px;
+      }
+      .stat-label { color: var(--muted-a); font-size: 16px; font-weight: 500; line-height: 20px; }
+      .stat-value { color: #1E1E1E; font-size: 36px; font-weight: 700; line-height: 90%; height: 32px; }
+      /* Same scattered geometry as the referral cluster, but each face holds a
+         logo rather than an initial. */
+      .inv-f1 { left: 6.5px;   top: 37px;   width: 20px;    border-radius: 93.854px;  background: var(--lilac); }
+      .inv-f2 { left: 34.59px; top: 7.22px; width: 19px;    border-radius: 85.5114px; background: #fff; padding: 3.8px; outline: 0.5px solid #0000001A; outline-offset: -0.5px; }
+      .inv-f3 { left: 0.15px;  top: 1.28px; width: 32.07px; height: 32.07px; border-radius: 90.1878px; background: #000; padding: 4.01px; }
+      .inv-f4 { left: 29.84px; top: 28.6px; width: 28.5px;  height: 28.5px;  border-radius: 80.167px;  background: #0000001A; padding: 3.56px; color: var(--muted-a); font-size: 14px; font-weight: 500; line-height: 10.6889px; }
+      .face-img { background-position: 50%; background-size: cover; flex-shrink: 0; }
+
+      /* ---- The two wide cards ---- */
+      .wide-card {
+        position: absolute; left: 16px; width: 361px; padding: 16px;
+        display: flex; align-items: center; background: #fff; border-radius: 16.5128px;
+      }
+      .apple-art { position: relative; width: 56px; height: 54.13px; flex-shrink: 0; }
+      .apple-sq  { position: absolute; left: 0; top: 0; width: 53.1px; height: 53.1px; background: #000; border-radius: 10.8915px; }
+      .apple-mark {
+        position: absolute; left: calc(50% + 0.01px); top: calc(50% + 0px); translate: -50% -50%;
+        width: 29.89px; height: 29.87px; background-position: 50%; background-size: cover;
+      }
+      .apple-badge { position: absolute; left: 38.0593px; top: 37.437px; border-radius: 44.8px; background: #D9D9D9; overflow: visible; }
+      .apple-title { color: #1E1E1E; font-size: 20px; font-weight: 500; line-height: 90%; }
+      .apple-sub   { color: var(--muted-a); font-size: 16px; font-weight: 500; line-height: 20px; }
+      .discover-title { color: #000; font-size: 20px; font-weight: 500; line-height: 20px; width: 206px; }
+      /* The bull is a stock comp and still carries its watermark. */
+      .discover-art {
+        position: absolute; left: 282px; top: 1px; width: 78px; height: 98px;
+        background-image: url(assets/028-ACCOUNT-SWIPE/discover.png);
+        background-position: 43.63% 100%; background-size: 284.05% 123.18%; background-repeat: no-repeat;
+      }
+
+      /* ---- Watchlist ---- */
+      .logo-pill {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        height: 48px; padding: 8px 12px; border-radius: 32px;
+        outline: 1px solid #0000000D; outline-offset: -1px;
+      }
+      .logo-pill div { flex-shrink: 0; background-position: 50%; }
+      .wl-name  { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; width: 152px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+      .wl-tick  { font-size: 16px; font-weight: 400; letter-spacing: -0.01em; line-height: 100%; color: var(--muted); }
+      .wl-price { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; }
+      .wl-delta { display: flex; align-items: center; gap: 4px; color: var(--green); font-weight: 500; letter-spacing: -0.01em; line-height: 100%; }
+      .icon18 { position: relative; width: 18px; height: 18px; overflow: clip; flex-shrink: 0; }
+      .icon18 svg { position: absolute; overflow: visible; }
+
+      /* ---- Nav + FAB (fixed chrome) ---- */
+      /* Soft frost rather than a lens — at this size a warp would read as grey
+         noise. NOTE: this replaces the export's solid #FFFFFF / blur(8px). */
+      .navpill {
+        left: 16px; top: 752px; display: flex; align-items: center; gap: 4px; padding: 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.6);
+        -webkit-backdrop-filter: blur(2px) saturate(150%);
+        backdrop-filter: blur(2px) saturate(150%);
+        box-shadow: #0000000D 0px 6px 12px 4px; overflow: clip; z-index: 20;
+      }
+      /* `left` stays at 0 because the x this is tweened to is the button's own
+         offsetLeft, which already counts the pill's 8px padding — seeding it
+         with the padding as well pushed the indicator a button-gap to the
+         right of whichever tab was active. */
+      .nav-highlight {
+        position: absolute; top: 8px; left: 0; width: 64px; height: 48px; border-radius: 999px;
+        background: #CEABFF40; filter: drop-shadow(#0000000D 0px 4px 4px); z-index: 0;
+        will-change: transform, width;
+      }
+      /* ---- The two-phase indicator ----------------------------------------
+         A tap between slots is split rather than eased over one distance.
+         Phase one: the leading edge jumps and the pill dilates to span both
+         slots. Phase two: the trailing edge catches up and contracts onto the
+         target, overshooting slightly. Only taps use this — a drag keeps the
+         indicator under the finger, where a transition would only add lag. */
+      .nav-highlight[data-phase="stretch"] {
+        transition:
+          transform 190ms cubic-bezier(0.32, 0.72, 0.24, 1),
+          width 190ms cubic-bezier(0.32, 0.72, 0.24, 1);
+      }
+      /* The third control point past 1 is the overshoot, and is the whole of
+         the bounce. */
+      .nav-highlight[data-phase="settle"] {
+        transition:
+          transform 420ms cubic-bezier(0.28, 1.28, 0.36, 1),
+          width 420ms cubic-bezier(0.24, 1.34, 0.38, 1);
+      }
+      .nav-btn {
+        position: relative; z-index: 1; width: 64px; height: 48px; padding: 12px; gap: 10px;
+        display: flex; align-items: center; justify-content: center;
+        border: none; background: none; cursor: pointer;
+      }
+      /* Each glyph is absolutely placed inside a 24px clip box, at the export's
+         own percentages — they are not optically centred. */
+      .nav-btn .icon24 svg { position: absolute; overflow: visible; }
+      .fab {
+        left: 313px; top: 752px; width: 64px; height: 64px; border-radius: 64px; background: var(--purple);
+        box-shadow: #0000001A 0px 6px 8px 1.33px; display: flex; align-items: center; justify-content: center;
+        border: none; cursor: pointer; z-index: 20;
+      }
+      .home-indicator { left: calc(50% + 0.5px); bottom: 8px; width: 134px; height: 5px; border-radius: 100px; background: #fff; translate: -50%; z-index: 21; }
+    </style>
+  </head>
+  <body>
+    <div class="frame" id="frame" data-stage-target data-own-status-bar>
+      <div class="abs sky sky-0"></div>
+      <div class="abs sky sky-1" id="sky1"></div>
+      <div class="abs sky sky-2" id="sky2"></div>
+
+      <!-- ===================== Status bar ===================== -->
+      <div class="abs status">
+        <div class="abs island"></div>
+        <svg class="abs time-vec" width="37" height="14" viewBox="0 0 37 14" fill="none">
+          <path d="M4.937 0C2.054 0 0 1.978 0 4.685C0 7.236 1.787 9.102 4.338 9.102C6.162 9.102 7.323 8.169 7.811 7.116H7.995C7.995 7.217 7.986 7.319 7.986 7.42C7.884 9.971 6.991 12.041 4.882 12.041C3.712 12.041 2.892 11.431 2.542 10.498L2.515 10.405H0.175L0.193 10.507C0.617 12.549 2.441 14 4.882 14C8.225 14 10.242 11.339 10.242 6.848C10.242 2.024 7.774 0 4.937 0ZM4.928 7.273C3.417 7.273 2.321 6.164 2.321 4.62C2.321 3.114 3.491 1.941 4.955 1.941C6.429 1.941 7.581 3.133 7.581 4.657C7.581 6.182 6.429 7.273 4.928 7.273Z" fill="#000"/>
+          <path d="M14.424 5.027C15.272 5.027 15.889 4.38 15.889 3.567C15.889 2.745 15.272 2.107 14.424 2.107C13.586 2.107 12.96 2.745 12.96 3.567C12.96 4.38 13.586 5.027 14.424 5.027ZM14.424 11.884C15.272 11.884 15.889 11.246 15.889 10.424C15.889 9.601 15.272 8.964 14.424 8.964C13.586 8.964 12.96 9.601 12.96 10.424C12.96 11.246 13.586 11.884 14.424 11.884Z" fill="#000"/>
+          <path d="M25.054 13.667H27.329V11.108H29.116V9.139H27.329V0.333H23.967C22.161 3.086 20.273 6.154 18.551 9.158V11.108H25.054V13.667ZM20.761 9.195V9.056C22.051 6.792 23.589 4.325 24.952 2.236H25.09V9.195H20.761Z" fill="#000"/>
+          <path d="M34.624 13.667H37V0.333H34.633L31.16 2.782V5.027L34.467 2.68H34.624V13.667Z" fill="#000"/>
+        </svg>
+        <svg class="abs sig" width="22" height="13" viewBox="0 0 22 13" fill="none">
+          <rect x="0"  y="8" width="4" height="5"  rx="1.5" fill="#000"/>
+          <rect x="6"  y="6" width="4" height="7"  rx="1.5" fill="#000"/>
+          <rect x="12" y="3" width="4" height="10" rx="1.5" fill="#000"/>
+          <rect x="18" y="0" width="4" height="13" rx="1.5" fill="#000"/>
+        </svg>
+        <svg class="abs wifi" width="21" height="15" viewBox="0 0 21 15" fill="none">
+          <path d="M10.5 10C11.867 10 13.104 10.56 14 11.464L10.5 15L7 11.464C7.896 10.56 9.133 10 10.5 10ZM10.499 5C13.233 5 15.708 6.119 17.499 7.929L15.399 10.05C14.145 8.784 12.413 8 10.499 8C8.586 8 6.854 8.784 5.6 10.05L3.5 7.929C5.291 6.119 7.766 5 10.499 5ZM10.499 0C14.51 0 18.146 1.62 20.78 4.24L21 4.394L18.899 6.515C16.75 4.343 13.78 3 10.499 3C7.22 3 4.25 4.343 2.1 6.514L0 4.393L0.293 4.106C2.909 1.572 6.482 0 10.499 0Z" fill="#000"/>
+        </svg>
+        <div class="abs batt">
+          <div class="batt-shell"></div>
+          <div class="batt-fill"></div>
+          <svg class="batt-nub" width="2" height="4" viewBox="0 0 2 4" fill="none"><path d="M0 0C0 0 2 0.4 2 2C2 3.6 0 4 0 4V0Z" fill="#000"/></svg>
+        </div>
+      </div>
+
+      <!-- ===================== Track ===================== -->
+      <div class="abs track" id="track">
+
+        <!-- ============ 0 · CHECKING ============
+             Transcribed from the Paper export of 1-0/2-0. Every position,
+             size and colour below is the export's own value. -->
+        <section class="screen" data-screen="checking" style="left: 0px;">
+          <div class="plane head">
+            <div class="row" style="top: 76px;">
+              <div class="scr-label">Checking account</div>
+              <div class="avatar"></div>
+            </div>
+
+            <div class="row" style="top: 116px;">
+              <div class="balance">$12,947</div>
+              <div class="icon24">
+                <svg width="22" height="16" viewBox="0 0 22 16" fill="none" style="position:absolute; left:4.16667%; top:16.6667%;">
+                  <path d="M0 8C0 8 4 0 11 0C18 0 22 8 22 8C22 8 18 16 11 16C4 16 0 8 0 8ZM14 8C14 9.657 12.657 11 11 11C9.343 11 8 9.657 8 8C8 6.343 9.343 5 11 5C12.657 5 14 6.343 14 8Z" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="row" style="top: 190px;">
+              <div class="fx-pill">
+                <div class="fx-badge">$1</div>
+                <div class="fx-text">= PKR 279 Today</div>
+              </div>
+              <!-- The mark sits high and right inside its tile, not centred —
+                   the export places it at 24.1106 / 6.4974. -->
+              <div class="visa">
+                <svg viewBox="0 0 24.89 8" width="24.89" height="8" preserveAspectRatio="none" fill="none">
+                  <path d="M16.693 0.014L16.903 0.036C17.122 0.066 17.36 0.116 17.559 0.161C17.772 0.21 17.98 0.285 18.189 0.345L17.841 1.962C17.801 2.015 17.801 1.977 17.769 1.967C17.493 1.88 17.263 1.765 16.966 1.707C16.434 1.603 15.459 1.52 15.097 2.011C14.606 2.676 15.991 3.159 16.416 3.408C17.355 3.96 17.969 4.593 17.781 5.766C17.393 8.18 13.892 8.359 12.072 7.606L12.42 5.956C12.452 5.909 12.462 5.927 12.505 5.938C12.604 5.963 12.793 6.079 12.918 6.122C13.584 6.355 15.151 6.657 15.611 5.954C16.1 5.208 14.8 4.769 14.343 4.509C13.371 3.956 12.695 3.262 12.952 2.06C13.219 0.809 14.644 0.112 15.829 0.014C16.071 -0.006 16.449 -0.003 16.693 0.014ZM3.509 0.149C4.01 0.205 4.282 0.472 4.406 0.943C4.737 2.198 4.906 3.653 5.164 4.944C5.175 5.001 5.238 5.368 5.271 5.368L7.35 0.15L9.444 0.15L6.202 7.877L6.104 7.911C5.499 7.851 4.76 7.985 4.172 7.911C4.136 7.907 4.098 7.914 4.073 7.877L2.374 1.408C2.236 1.161 2.029 1.053 1.785 0.938C1.231 0.675 0.597 0.515 0 0.382L0 0.315L0.064 0.165L3.509 0.149ZM10.675 7.908L8.679 7.908L10.342 0.149L12.337 0.149L10.675 7.908ZM20.803 0.581C21.268 -0.144 22.555 0.251 23.29 0.147L24.891 7.908L23.078 7.908L22.844 6.754L20.238 6.75L19.803 7.908L17.725 7.908L20.803 0.581ZM20.85 5.135L22.48 5.135L21.864 2.295L20.85 5.135Z" fill="#000"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="plane body">
+            <div class="card referral" style="top: 250px;">
+              <div class="copy">
+                <div class="card-title">3 friends signed up</div>
+                <div class="card-sub">Each one sends, you both earn $40</div>
+              </div>
+              <div class="cluster">
+                <div class="f-a">A</div>
+                <div class="f-r">R</div>
+                <div class="f-h">H</div>
+                <div class="f-6">+6</div>
+              </div>
+            </div>
+
+            <div class="card tx-card" style="top: 346px;">
+              <div class="tx-head"><div class="card-title">Transactions</div></div>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="tx-ico out"><div class="icon24">
+                      <svg viewBox="0 0 12 12" width="12" height="12" style="position:absolute; left:25%; top:25%;" fill="none"><path d="M0 12L12 0H4M12 0V8" stroke="#BE0000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div></div>
+                    <div class="tx-meta">
+                      <!-- The only clamped name in the export — 140px, one line. -->
+                      <div class="tx-name clamp">My HBL Account PAK</div>
+                      <div class="tx-date">May 30 | 12:20</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt"><div class="p1">-USD 10,000</div><div class="p2">PKR 2784125.00</div></div>
+                </div>
+              </div>
+              <svg class="rule" viewBox="0 0 329 1" width="329" height="1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="tx-ico in"><div class="icon24">
+                      <svg viewBox="0 0 12 12" width="12" height="12" style="position:absolute; left:25%; top:25%;" fill="none"><path d="M0 12L12 0H4M12 0V8" stroke="#33A035" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div></div>
+                    <div class="tx-meta">
+                      <div class="tx-name">Oversee</div>
+                      <div class="tx-date">May 26 | 2:20</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt"><div class="p1">+$40</div></div>
+                </div>
+              </div>
+              <svg class="rule" viewBox="0 0 329 1" width="329" height="1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="tx-ico in"><div class="icon24">
+                      <svg viewBox="0 0 12 12" width="12" height="12" style="position:absolute; left:25%; top:25%;" fill="none"><path d="M0 12L12 0H4M12 0V8" stroke="#33A035" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div></div>
+                    <div class="tx-meta">
+                      <div class="tx-name">Currency Cloud</div>
+                      <div class="tx-date">May 26 | 1:11</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt"><div class="p1">+USD 4,000</div></div>
+                </div>
+              </div>
+              <svg class="rule" viewBox="0 0 329 1" width="329" height="1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="tx-ico in"><div class="icon24">
+                      <svg viewBox="0 0 12 12" width="12" height="12" style="position:absolute; left:25%; top:25%;" fill="none"><path d="M0 12L12 0H4M12 0V8" stroke="#33A035" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div></div>
+                    <div class="tx-meta">
+                      <div class="tx-name">Currency Cloud</div>
+                      <div class="tx-date">April 26 | 3:16</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt"><div class="p1">+USD 4,000</div></div>
+                </div>
+              </div>
+              <svg class="rule" viewBox="0 0 329 1" width="329" height="1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="tx-ico in"><div class="icon24">
+                      <svg viewBox="0 0 12 12" width="12" height="12" style="position:absolute; left:25%; top:25%;" fill="none"><path d="M0 12L12 0H4M12 0V8" stroke="#33A035" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div></div>
+                    <div class="tx-meta">
+                      <div class="tx-name">Currency Cloud</div>
+                      <div class="tx-date">April 26 | 1:11</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt"><div class="p1">+USD 20,000</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 1 · SPENDING ============
+             Transcribed from the Paper export of 1-0/95-0. The three
+             transaction cards are a peeking stack, not a list: 361w at 503 in
+             front, 341w at 515 behind it, 303w at 525 furthest back. Export
+             order is preserved because it is also the paint order. -->
+        <section class="screen" data-screen="spending" style="left: 393px;">
+          <div class="plane head">
+            <div class="row" style="top: 76px;">
+              <div class="scr-label">Spending account</div>
+              <div class="avatar"></div>
+            </div>
+            <div class="row" style="top: 116px;">
+              <div class="balance">$12,947</div>
+              <div class="icon24">
+                <svg width="22" height="16" viewBox="0 0 22 16" fill="none" style="position:absolute; left:4.16667%; top:16.6667%;">
+                  <path d="M0 8C0 8 4 0 11 0C18 0 22 8 22 8C22 8 18 16 11 16C4 16 0 8 0 8ZM14 8C14 9.657 12.657 11 11 11C9.343 11 8 9.657 8 8C8 6.343 9.343 5 11 5C12.657 5 14 6.343 14 8Z" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="plane body">
+            <!-- The card face. The dashed figure and the gradient wordmark are
+                 the export's own geometry; the svg clips them to its radius. -->
+            <svg class="abs card-art" viewBox="0 0 361.67 217" width="361.67" height="217">
+              <defs>
+                <linearGradient id="visa-sheen" gradientUnits="objectBoundingBox" x1="0" y1="0.05" x2="1.08" y2="1.14">
+                  <stop offset="0" stop-color="#7c7980"/>
+                  <stop offset="1" stop-color="#000"/>
+                </linearGradient>
+              </defs>
+              <path transform="matrix(1 0 0 1 -4.019 -109.505)" d="M369.704 0.000C369.704 0.000 138.639 161.745 138.639 161.745C138.639 161.745 213.735 173.299 213.735 173.299C213.735 173.299 340.821 46.213 340.821 46.213C340.821 46.213 254.171 184.852 254.171 184.852C254.171 184.852 265.725 254.171 265.725 254.171C265.725 254.171 288.831 190.628 288.831 190.628C288.831 190.628 369.704 231.065 369.704 231.065C369.704 231.065 369.704 0.000 369.704 0.000ZM0.000 369.704C0.000 369.704 231.065 207.958 231.065 207.958C231.065 207.958 155.969 196.405 155.969 196.405C155.969 196.405 28.883 323.491 28.883 323.491C28.883 323.491 115.532 184.852 115.532 184.852C115.532 184.852 103.979 115.532 103.979 115.532C103.979 115.532 80.873 179.075 80.873 179.075C80.873 179.075 0.000 138.639 0.000 138.639C0.000 138.639 0.000 369.704 0.000 369.704ZM196.404 5.775C193.123 5.486 189.827 5.294 186.520 5.187C156.746 4.192 126.069 10.785 98.309 24.779C70.538 38.713 45.755 60.030 27.325 86.638C25.276 89.590 23.304 92.608 21.414 95.683C35.137 102.675 48.861 109.669 62.584 116.661C63.576 114.079 64.642 111.515 65.781 108.977C76.023 86.121 92.398 65.302 113.403 49.407C134.366 33.481 159.928 22.531 187.246 18.447C190.279 17.991 193.336 17.617 196.407 17.329C196.407 13.478 196.404 9.625 196.404 5.775ZM173.301 363.929C176.581 364.218 179.878 364.410 183.185 364.517C212.959 365.512 243.636 358.918 271.395 344.925C299.167 330.991 323.950 309.674 342.380 283.066C344.428 280.114 346.400 277.095 348.291 274.021C334.567 267.028 320.844 260.035 307.120 253.042C306.128 255.625 305.063 258.189 303.923 260.726C293.682 283.583 277.306 304.402 256.302 320.296C235.338 336.223 209.777 347.173 182.459 351.257C179.425 351.713 176.368 352.086 173.298 352.375C173.298 356.226 173.301 360.078 173.301 363.929Z" vector-effect="non-scaling-stroke" fill="none" stroke="#7C7980" stroke-width="0.753" stroke-dasharray="6.028 3.014"/>
+              <g transform="matrix(1 0 0 1 274.486 24.112)">
+                <path d="M39.753 0.034C40.361 -0.016 41.311 -0.007 41.925 0.034C42.595 0.08 43.434 0.254 44.097 0.406C44.633 0.529 45.154 0.716 45.682 0.866L44.808 4.928C44.706 5.062 44.707 4.966 44.626 4.94C43.934 4.722 43.354 4.432 42.608 4.286C41.273 4.025 38.825 3.819 37.916 5.051C36.683 6.721 40.162 7.934 41.228 8.56C43.586 9.945 45.13 11.536 44.657 14.481C43.683 20.544 34.89 20.994 30.32 19.101L31.193 14.96C31.274 14.843 31.297 14.884 31.404 14.911C31.652 14.974 32.13 15.266 32.444 15.375C34.116 15.96 38.05 16.719 39.206 14.955C40.435 13.08 37.171 11.978 36.023 11.325C33.581 9.937 31.884 8.194 32.528 5.173C33.197 2.033 36.776 0.281 39.753 0.034ZM8.813 0.364C10.073 0.504 10.755 1.171 11.066 2.356C11.898 5.507 12.323 9.161 12.971 12.405C12.999 12.548 13.154 13.466 13.236 13.468L18.457 0.366L23.719 0.366L15.577 19.77L15.331 19.857C13.812 19.706 11.954 20.041 10.477 19.857C10.386 19.845 10.29 19.863 10.229 19.771L5.963 3.525C5.616 2.904 5.095 2.632 4.482 2.341C3.092 1.681 1.5 1.281 0 0.947L0 0.781L0.161 0.402L8.813 0.364ZM52.244 1.451C53.413 -0.37 56.647 0.624 58.492 0.363L62.511 19.853L57.959 19.853L57.37 16.955L50.827 16.946L49.732 19.853L44.514 19.853L52.244 1.451ZM26.808 19.851L21.797 19.851L25.974 0.366L30.984 0.366L26.808 19.851ZM52.363 12.888L56.456 12.888L54.912 5.756L52.363 12.888Z" fill-rule="nonzero" fill="url(#visa-sheen)"/>
+              </g>
+            </svg>
+
+            <div class="abs chip-row" style="top: 423px;">
+              <div class="chip-group">
+                <span class="chip">
+                  <span class="icon16">
+                    <svg width="13" height="9" viewBox="0 0 13.33 9.33" preserveAspectRatio="none" fill="none" style="left:8.33333%; top:20.8333%;">
+                      <path d="M13.333 3.333H0M6 6H2.667M13.333 2.133V7.2C13.333 7.947 13.333 8.32 13.188 8.605C13.06 8.856 12.856 9.06 12.605 9.188C12.32 9.333 11.947 9.333 11.2 9.333H2.133C1.387 9.333 1.013 9.333 0.728 9.188C0.477 9.06 0.273 8.856 0.145 8.605C0 8.32 0 7.947 0 7.2V2.133C0 1.387 0 1.013 0.145 0.728C0.273 0.477 0.477 0.273 0.728 0.145C1.013 0 1.387 0 2.133 0H11.2C11.947 0 12.32 0 12.605 0.145C12.856 0.273 13.06 0.477 13.188 0.728C13.333 1.013 13.333 1.387 13.333 2.133Z" vector-effect="non-scaling-stroke" stroke="#2A0053" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  Details
+                </span>
+                <span class="chip">
+                  <span class="icon16">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="left:12.5%; top:12.5%;">
+                      <path d="M8.034 4H1.667C0.746 4 0 3.254 0 2.333C0 1.413 0.746 0.667 1.667 0.667H8.034M3.966 11.333H10.333C11.254 11.333 12 10.587 12 9.667C12 8.746 11.254 8 10.333 8H3.966M0 9.667C0 10.955 1.045 12 2.333 12C3.622 12 4.667 10.955 4.667 9.667C4.667 8.378 3.622 7.333 2.333 7.333C1.045 7.333 0 8.378 0 9.667ZM12 2.333C12 3.622 10.955 4.667 9.667 4.667C8.378 4.667 7.333 3.622 7.333 2.333C7.333 1.045 8.378 0 9.667 0C10.955 0 12 1.045 12 2.333Z" vector-effect="non-scaling-stroke" stroke="#2A0053" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  Controls
+                </span>
+                <span class="chip">
+                  <span class="icon16">
+                    <svg width="13" height="11" viewBox="0 0 13.33 10.67" preserveAspectRatio="none" fill="none" style="left:8.33333%; top:20.8333%;">
+                      <path d="M6 6.667H2.133C1.387 6.667 1.013 6.667 0.728 6.521C0.477 6.394 0.273 6.19 0.145 5.939C0 5.653 0 5.28 0 4.533V2.133C0 1.387 0 1.013 0.145 0.728C0.273 0.477 0.477 0.273 0.728 0.145C1.013 0 1.387 0 2.133 0H11.2C11.947 0 12.32 0 12.605 0.145C12.856 0.273 13.06 0.477 13.188 0.728C13.333 1.013 13.333 1.387 13.333 2.133V4M6.667 3.333H6.67M6.833 3.333C6.833 3.425 6.759 3.5 6.667 3.5C6.575 3.5 6.5 3.425 6.5 3.333C6.5 3.241 6.575 3.167 6.667 3.167C6.759 3.167 6.833 3.241 6.833 3.333ZM10 3.333H10.003M10.167 3.333C10.167 3.425 10.092 3.5 10 3.5C9.908 3.5 9.833 3.425 9.833 3.333C9.833 3.241 9.908 3.167 10 3.167C10.092 3.167 10.167 3.241 10.167 3.333ZM3.333 3.333H3.337M3.5 3.333C3.5 3.425 3.425 3.5 3.333 3.5C3.241 3.5 3.167 3.425 3.167 3.333C3.167 3.241 3.241 3.167 3.333 3.167C3.425 3.167 3.5 3.241 3.5 3.333ZM9.067 8H11.6C11.973 8 12.16 8 12.303 8.073C12.428 8.137 12.53 8.239 12.594 8.364C12.667 8.507 12.667 8.693 12.667 9.067V9.6C12.667 9.973 12.667 10.16 12.594 10.303C12.53 10.428 12.428 10.53 12.303 10.594C12.16 10.667 11.973 10.667 11.6 10.667H9.067C8.693 10.667 8.507 10.667 8.364 10.594C8.239 10.53 8.137 10.428 8.073 10.303C8 10.16 8 9.973 8 9.6V9.067C8 8.693 8 8.507 8.073 8.364C8.137 8.239 8.239 8.137 8.364 8.073C8.507 8 8.693 8 9.067 8ZM9.167 8V6.833C9.167 6.189 9.689 5.667 10.333 5.667C10.978 5.667 11.5 6.189 11.5 6.833V8" vector-effect="non-scaling-stroke" stroke="#2A0053" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  PIN
+                </span>
+              </div>
+              <span class="eye-btn">
+                <span class="icon16">
+                  <svg width="15" height="11" viewBox="0 0 14.67 10.67" preserveAspectRatio="none" fill="none" style="left:4.16667%; top:16.6667%;">
+                    <path d="M0 5.333C0 5.333 2.667 0 7.333 0C12 0 14.667 5.333 14.667 5.333C14.667 5.333 12 10.667 7.333 10.667C2.667 10.667 0 5.333 0 5.333ZM9.333 5.333C9.333 6.438 8.438 7.333 7.333 7.333C6.229 7.333 5.333 6.438 5.333 5.333C5.333 4.229 6.229 3.333 7.333 3.333C8.438 3.333 9.333 4.229 9.333 5.333Z" vector-effect="non-scaling-stroke" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+              </span>
+            </div>
+
+            <div class="section-label sm" style="top: 475px;">Card transactions</div>
+
+            <!-- Back of the stack — only its lower edge shows. Paper emits the
+                 three cards in layer-panel order, which is not paint order:
+                 taken literally the 303px card lands on top of the 341px one
+                 and its half-covered date line shows through the gap. Ordered
+                 back-to-front here so each card is hidden by the one ahead. -->
+            <div class="stack-card" style="top: 525px; width: 303px; height: 80px; opacity: 0.5;">
+              <div class="sc-copy">
+                <div class="sc-name">Anthropic Inc</div>
+                <div class="sc-date">May 12 | 12:20</div>
+              </div>
+              <div class="sc-amt">-USD 150</div>
+            </div>
+
+            <!-- Middle of the stack. -->
+            <div class="stack-card" style="top: 515px; width: 341px; background: var(--grey-card);">
+              <div class="logo-tile">
+                <div class="logo-img" style="background-image: url(assets/028-ACCOUNT-SWIPE/asset-95.png);"></div>
+              </div>
+              <div class="sc-copy" style="flex-basis: 162px;">
+                <div class="sc-name">Anthropic Inc</div>
+                <div class="sc-date">May 12 | 12:20</div>
+              </div>
+              <div class="sc-amt">-USD 150</div>
+            </div>
+
+            <!-- Front of the stack. -->
+            <div class="stack-card" style="top: 503px; width: 361px;">
+              <div class="tx-ico in"><div class="icon24">
+                <svg viewBox="0 0 12 12" width="12" height="12" style="position:absolute; left:25%; top:25%;" fill="none"><path d="M0 12L12 0H4M12 0V8" stroke="#33A035" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div></div>
+              <div class="sc-copy">
+                <div class="sc-name">Checking account</div>
+                <div class="sc-date">May 12 | 12:20</div>
+              </div>
+              <div class="sc-amt">USD 250</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 2 · INVESTMENT ============
+             Transcribed from the Paper export of 1-0/CH-0. -->
+        <section class="screen" data-screen="investment" style="left: 786px;">
+          <div class="plane head">
+            <div class="abs inv-label">Investment Account</div>
+            <div class="abs avatar inv-avatar"></div>
+            <div class="abs inv-balance">$261</div>
+
+            <div class="abs gain-pill">
+              <div class="gain-badge"><span>1.24%</span></div>
+              <span>+$5.00</span>
+            </div>
+
+            <svg class="abs spark" width="393" height="78" viewBox="0 0 393 78" fill="none">
+              <path d="M0 78L25.819 71.221C31.267 69.791 36.569 67.852 41.655 65.43L46.696 63.03C55.048 59.053 64.182 56.99 73.433 56.99H77.509C86.251 56.99 94.947 55.716 103.322 53.209L131.912 44.649C132.504 44.472 133.093 44.289 133.681 44.1L192.767 25.078C201.679 22.208 210.985 20.747 220.347 20.747H241.454C247.458 20.747 253.448 20.147 259.333 18.954L315.094 7.651C315.207 7.628 315.32 7.605 315.433 7.582L344.907 1.726C350.683 0.578 356.558 0 362.447 0H363.309C369.746 0 376.142 1.024 382.257 3.034L393 6.566" vector-effect="non-scaling-stroke" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <div class="plane body">
+            <div class="stat-card" style="left: 16px;">
+              <div class="money-tile">
+                <!-- Rotated about its own top-left, exactly as exported. -->
+                <div style="position:absolute; left:14.24px; top:-9.66px; width:56px; height:50px; rotate:30deg; transform-origin:0% 0%; background-image:url(assets/028-ACCOUNT-SWIPE/tile-balance.png); background-position:0% 54.11%; background-size:100% 201.04%; background-repeat:no-repeat;"></div>
+              </div>
+              <div style="align-self:stretch; display:flex; flex-direction:column; gap:8px; height:60px; flex-shrink:0;">
+                <div class="stat-label">Investment balance</div>
+                <div class="stat-value">$65</div>
+              </div>
+            </div>
+
+            <div class="stat-card" style="left: 202px;">
+              <div class="cluster">
+                <div class="inv-f1"><div class="face-img" style="width:20px; height:20px; border-radius:37.5px; background-image:url(assets/028-ACCOUNT-SWIPE/face-1.png);"></div></div>
+                <div class="inv-f2"><div class="face-img" style="width:10.76px; height:12px; background-size:167.57% 100.2%; background-repeat:no-repeat; background-image:url(assets/028-ACCOUNT-SWIPE/logo-googl.png);"></div></div>
+                <div class="inv-f3"><div class="face-img" style="width:20.02px; height:20px; background-image:url(assets/028-ACCOUNT-SWIPE/logo-aapl.png);"></div></div>
+                <div class="inv-f4">+2</div>
+              </div>
+              <div style="align-self:stretch; display:flex; flex-direction:column; gap:12px;">
+                <div class="stat-label">Your invesments</div>
+                <div class="icon24">
+                  <svg width="16" height="12" viewBox="0 0 16 12" fill="none" style="position:absolute; left:16.6667%; top:25%;">
+                    <path d="M0 6H16L10 0M16 6L10 12" vector-effect="non-scaling-stroke" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <div class="wide-card" style="top: 501px; gap: 12px;">
+              <div class="apple-art">
+                <div class="apple-sq"></div>
+                <svg class="apple-badge" width="19.16" height="19.91" viewBox="0 0 19.16 19.91" fill="none">
+                  <g transform="matrix(1 0 0 1 3.982 4.356)">
+                    <path transform="matrix(1 0 0 1 1.867 0.933)" d="M6.533 0V1.284C6.533 1.67 6.533 1.863 6.485 2.041C6.443 2.2 6.373 2.349 6.278 2.483C6.172 2.635 6.024 2.758 5.727 3.005L4.73 3.836C4.153 4.317 3.314 4.317 2.736 3.836L1.739 3.005C1.443 2.758 1.295 2.635 1.188 2.483C1.094 2.349 1.024 2.2 0.981 2.041C0.933 1.863 0.933 1.67 0.933 1.284V0M0.933 9.333V8.049C0.933 7.664 0.933 7.471 0.981 7.292C1.024 7.134 1.094 6.984 1.188 6.85C1.295 6.699 1.443 6.575 1.739 6.328L2.736 5.498C3.314 5.016 4.153 5.016 4.73 5.498L5.727 6.328C6.024 6.575 6.172 6.699 6.278 6.85C6.373 6.984 6.443 7.134 6.485 7.292C6.533 7.471 6.533 7.664 6.533 8.049V9.333M0 0H7.467M0 9.333H7.467" vector-effect="non-scaling-stroke" stroke="#2A0053" stroke-width="0.933" stroke-linecap="round" stroke-linejoin="round"/>
+                  </g>
+                </svg>
+                <div class="apple-mark" style="background-image:url(assets/028-ACCOUNT-SWIPE/logo-aapl.png);"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
+                <div class="apple-title">Investing $256.00 in Apple</div>
+                <div class="apple-sub">Waiting for market to open</div>
+              </div>
+            </div>
+
+            <div class="wide-card" style="top: 600px; justify-content: space-between; overflow: clip; background: #FFFFFFED;">
+              <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px; justify-content:center;">
+                <div class="discover-title">Discover more stocks to trade</div>
+              </div>
+              <div class="discover-art"></div>
+            </div>
+
+            <div class="card tx-card" style="top: 684px;">
+              <div class="tx-head">
+                <div class="card-title">Your watchlist</div>
+                <div class="icon24">
+                  <svg width="16" height="12" viewBox="0 0 16 12" fill="none" style="position:absolute; left:16.6667%; top:25%;">
+                    <path d="M0 6H16L10 0M16 6L10 12" vector-effect="non-scaling-stroke" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="logo-pill"><div style="width:24px; height:26.76px; background-size:167.57% 100.2%; background-repeat:no-repeat; background-image:url(assets/028-ACCOUNT-SWIPE/logo-googl.png);"></div></div>
+                    <div class="tx-meta">
+                      <div class="wl-name">Alphabet Class A</div>
+                      <div class="wl-tick">GOOGL</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt">
+                    <div class="wl-price">$118,76</div>
+                    <div class="wl-delta" style="font-size:14px;">
+                      <span>$23.22</span><span>(3.3%)</span>
+                      <span class="icon18"><svg width="15" height="8" viewBox="0 0 15 7.5" preserveAspectRatio="none" fill="none" style="left:8.33333%; top:29.1667%;"><path d="M9.75 0H12.586C12.99 0 13.355 0.244 13.51 0.617C13.664 0.991 13.579 1.421 13.293 1.707L9.099 5.901C8.802 6.198 8.653 6.347 8.482 6.403C8.331 6.452 8.169 6.452 8.018 6.403C7.847 6.347 7.698 6.198 7.401 5.901L5.349 3.849C5.052 3.552 4.903 3.403 4.732 3.347C4.581 3.298 4.419 3.298 4.268 3.347C4.097 3.403 3.948 3.552 3.651 3.849L0 7.5M15 0V5.25" vector-effect="non-scaling-stroke" stroke="#33A035" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <svg class="rule" viewBox="0 0 329 1" width="329" height="1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="logo-pill"><div style="width:24.07px; height:24px; background-size:cover; background-image:url(assets/028-ACCOUNT-SWIPE/logo-tsla.png);"></div></div>
+                    <div class="tx-meta">
+                      <div class="wl-name">Tesla</div>
+                      <div class="wl-tick">TSLA</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt">
+                    <div class="wl-price">$118,76</div>
+                    <div class="wl-delta" style="font-size:16px;">
+                      <span>3.3%</span>
+                      <span class="icon18"><svg width="15" height="8" viewBox="0 0 15 7.5" preserveAspectRatio="none" fill="none" style="left:8.33333%; top:29.1667%;"><path d="M9.75 0H12.586C12.99 0 13.355 0.244 13.51 0.617C13.664 0.991 13.579 1.421 13.293 1.707L9.099 5.901C8.802 6.198 8.653 6.347 8.482 6.403C8.331 6.452 8.169 6.452 8.018 6.403C7.847 6.347 7.698 6.198 7.401 5.901L5.349 3.849C5.052 3.552 4.903 3.403 4.732 3.347C4.581 3.298 4.419 3.298 4.268 3.347C4.097 3.403 3.948 3.552 3.651 3.849L0 7.5M15 0V5.25" vector-effect="non-scaling-stroke" stroke="#33A035" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <svg class="rule" viewBox="0 0 329 1" width="329" height="1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="logo-pill"><div style="width:24px; height:24px; background-position:50% 0%; background-size:200% 100%; background-repeat:no-repeat; background-image:url(assets/028-ACCOUNT-SWIPE/logo-amzn.png);"></div></div>
+                    <div class="tx-meta">
+                      <div class="wl-name">Amazon</div>
+                      <div class="wl-tick">AMZN</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt">
+                    <div class="wl-price">$118,76</div>
+                    <div class="wl-delta" style="font-size:16px;">
+                      <span>3.3%</span>
+                      <span class="icon18"><svg width="15" height="8" viewBox="0 0 15 7.5" preserveAspectRatio="none" fill="none" style="left:8.33333%; top:29.1667%;"><path d="M9.75 0H12.586C12.99 0 13.355 0.244 13.51 0.617C13.664 0.991 13.579 1.421 13.293 1.707L9.099 5.901C8.802 6.198 8.653 6.347 8.482 6.403C8.331 6.452 8.169 6.452 8.018 6.403C7.847 6.347 7.698 6.198 7.401 5.901L5.349 3.849C5.052 3.552 4.903 3.403 4.732 3.347C4.581 3.298 4.419 3.298 4.268 3.347C4.097 3.403 3.948 3.552 3.651 3.849L0 7.5M15 0V5.25" vector-effect="non-scaling-stroke" stroke="#33A035" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <svg class="rule" viewBox="0 0 329 1" width="329" height="1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+              <div class="tx-group">
+                <div class="tx-row">
+                  <div class="tx-left">
+                    <div class="logo-pill"><div style="width:24px; height:15.94px; background-size:cover; background-image:url(assets/028-ACCOUNT-SWIPE/logo-meta.png);"></div></div>
+                    <div class="tx-meta">
+                      <div class="wl-name">Meta Platforms</div>
+                      <div class="wl-tick">META</div>
+                    </div>
+                  </div>
+                  <div class="tx-amt">
+                    <div class="wl-price">$118,76</div>
+                    <div class="wl-delta" style="font-size:16px;">
+                      <span>3.3%</span>
+                      <span class="icon18"><svg width="15" height="8" viewBox="0 0 15 7.5" preserveAspectRatio="none" fill="none" style="left:8.33333%; top:29.1667%;"><path d="M9.75 0H12.586C12.99 0 13.355 0.244 13.51 0.617C13.664 0.991 13.579 1.421 13.293 1.707L9.099 5.901C8.802 6.198 8.653 6.347 8.482 6.403C8.331 6.452 8.169 6.452 8.018 6.403C7.847 6.347 7.698 6.198 7.401 5.901L5.349 3.849C5.052 3.552 4.903 3.403 4.732 3.347C4.581 3.298 4.419 3.298 4.268 3.347C4.097 3.403 3.948 3.552 3.651 3.849L0 7.5M15 0V5.25" vector-effect="non-scaling-stroke" stroke="#33A035" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ===================== Nav + FAB ===================== -->
+      <div class="abs navpill" id="navPill">
+        <div class="nav-highlight" id="navHighlight"></div>
+        <button class="nav-btn" data-target="checking" aria-label="Checking">
+          <div class="icon24">
+            <svg width="18" height="19" viewBox="0 0 18 18.73" preserveAspectRatio="none" fill="none" style="left:12.5%; top:9.44526%;">
+              <path d="M18 8.298V15.533C18 16.653 18 17.213 17.782 17.641C17.59 18.017 17.284 18.323 16.908 18.515C16.48 18.733 15.92 18.733 14.8 18.733H3.2C2.08 18.733 1.52 18.733 1.092 18.515C0.716 18.323 0.41 18.017 0.218 17.641C0 17.213 0 16.653 0 15.533V8.298C0 7.724 0 7.437 0.074 7.172C0.14 6.938 0.247 6.718 0.392 6.522C0.555 6.301 0.782 6.125 1.235 5.772L8.018 0.497C8.369 0.224 8.545 0.087 8.739 0.035C8.91 -0.012 9.09 -0.012 9.261 0.035C9.455 0.087 9.631 0.224 9.982 0.497L16.765 5.772C17.218 6.125 17.445 6.301 17.608 6.522C17.753 6.718 17.86 6.938 17.926 7.172C18 7.437 18 7.724 18 8.298ZM5 14.733H13" vector-effect="non-scaling-stroke" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </button>
+        <button class="nav-btn" data-target="spending" aria-label="Spending">
+          <div class="icon24">
+            <svg width="20" height="14" viewBox="0 0 20 14" fill="none" style="left:8.33333%; top:20.8333%;">
+              <path d="M9 9H4M20 3.2V10.8C20 11.92 20 12.48 19.782 12.908C19.59 13.284 19.284 13.59 18.908 13.782C18.48 14 17.92 14 16.8 14H3.2C2.08 14 1.52 14 1.092 13.782C0.716 13.59 0.41 13.284 0.218 12.908C0 12.48 0 11.92 0 10.8V3.2C0 2.08 0 1.52 0.218 1.092C0.41 0.716 0.716 0.41 1.092 0.218C1.52 0 2.08 0 3.2 0H16.8C17.92 0 18.48 0 18.908 0.218C19.284 0.41 19.59 0.716 19.782 1.092C20 1.52 20 2.08 20 3.2Z" vector-effect="non-scaling-stroke" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </button>
+        <button class="nav-btn" data-target="investment" aria-label="Investment">
+          <div class="icon24">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" style="left:12.5%; top:12.5%;">
+              <path d="M18 18H1.6C1.04 18 0.76 18 0.546 17.891C0.358 17.795 0.205 17.642 0.109 17.454C0 17.24 0 16.96 0 16.4V0M17 5L13.081 9.183C12.933 9.341 12.858 9.42 12.769 9.461C12.69 9.498 12.603 9.512 12.516 9.505C12.418 9.496 12.321 9.446 12.129 9.346L8.871 7.654C8.679 7.554 8.582 7.504 8.484 7.495C8.397 7.488 8.31 7.502 8.231 7.539C8.142 7.58 8.067 7.659 7.919 7.817L4 12" vector-effect="non-scaling-stroke" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </button>
+      </div>
+
+      <button class="abs fab" aria-label="Add">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <path d="M12 5V19M5 12H19" stroke="#D5ABFF" stroke-width="2.667" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <div class="abs home-indicator"></div>
+    </div>
+
+    <script>
+      const W = 393;              // one screen's width — the unit of `pos`
+      const HEAD_LAG = 0.18;      // how far the header plane trails the cards
+      const RUBBER = 0.32;        // drag resistance past the first/last screen
+      const FLICK = 0.24;         // seconds of velocity projected on release
+      const V_SMOOTH = 0.3;       // weight of the newest velocity sample
+      const V_MIN_DT = 4;         // ms; shorter gaps amplify pointer noise
+
+      const frame = document.getElementById('frame');
+      const track = document.getElementById('track');
+      const highlight = document.getElementById('navHighlight');
+      const buttons = Array.from(document.querySelectorAll('.nav-btn'));
+      const screens = Array.from(document.querySelectorAll('.screen'));
+      const heads = screens.map((s) => s.querySelector('.head'));
+      const bodies = screens.map((s) => s.querySelector('.body'));
+      const skies = [null, document.getElementById('sky1'), document.getElementById('sky2')];
+
+      const MAX = screens.length - 1;
+      const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+      // ---- Nav highlight offsets are read from the buttons' own layout rather
+      // than hardcoded, so re-flowing the pill never desyncs the indicator.
+      const offsets = buttons.map((b) => b.offsetLeft);
+      function navX(p) {
+        const i = Math.floor(p), f = p - i;
+        return offsets[i] + (offsets[Math.min(i + 1, MAX)] - offsets[i]) * f;
+      }
+
+      // ---- The two-phase indicator. `dilate` is the share of the two-slot
+      // span the stretch covers: at 1 the pill reaches edge to edge, at 0 it
+      // simply slides. Durations pair with the easings in the stylesheet.
+      const SLOT = 64;
+      const DILATE = 1;
+      const STRETCH_MS = 190, SETTLE_MS = 420;
+
+      let indicatorMode = 'track';
+      let phaseTimers = [];
+
+      function endPhase() {
+        phaseTimers.forEach(clearTimeout);
+        phaseTimers = [];
+        indicatorMode = 'track';
+        delete highlight.dataset.phase;
+        gsap.set(highlight, { width: SLOT });
+      }
+
+      function phaseTo(from, to) {
+        phaseTimers.forEach(clearTimeout);
+        phaseTimers = [];
+        indicatorMode = 'phase';
+
+        const a = offsets[from], b = offsets[to];
+        const span = Math.abs(b - a) + SLOT;          // both slots, edge to edge
+        const w = SLOT + (span - SLOT) * DILATE;
+        // Going right the trailing (left) edge holds; going left the leading
+        // edge is the left one, so the right edge is what stays put.
+        const x1 = b > a ? a : a + SLOT - w;
+
+        highlight.dataset.phase = 'stretch';
+        void highlight.offsetWidth;                   // let the transition take effect first
+        gsap.set(highlight, { x: x1, width: w, scaleX: 1, transformOrigin: '50% 50%' });
+
+        phaseTimers.push(setTimeout(() => {
+          highlight.dataset.phase = 'settle';
+          void highlight.offsetWidth;
+          gsap.set(highlight, { x: b, width: SLOT });
+          phaseTimers.push(setTimeout(endPhase, SETTLE_MS));
+        }, STRETCH_MS));
+      }
+
+      // ---- Everything is a pure function of one scalar: `pos`, in screen units.
+      // Nothing else holds state, so the drag, the nav taps and the offline
+      // recorder all drive the identical motion.
+      let pos = 0;
+
+      function render(p) {
+        pos = p;
+        const cp = clamp(p, 0, MAX);
+
+        gsap.set(track, { x: -p * W });
+
+        screens.forEach((_, i) => {
+          const d = i - p;                       // screens away from centre
+          const ad = Math.min(Math.abs(d), 1);
+          // Trailing the head plane against the track leaves it travelling at
+          // (1 - HEAD_LAG) of the cards' speed — the parallax reads as depth.
+          // Lag also drags the outgoing header toward the centre, where it would
+          // collide with the incoming one, so the fade is steep rather than
+          // linear: by the halfway point both headers are down to ~0.3 and the
+          // small remaining overlap never resolves into two readable balances.
+          gsap.set(heads[i], { x: -d * W * HEAD_LAG, opacity: Math.pow(1 - ad, 1.8) });
+          gsap.set(bodies[i], { scale: 1 - ad * 0.05, opacity: 1 - ad * 0.3 });
+        });
+
+        // Sequential crossfade: layer 0 stays opaque underneath, so the stack
+        // is never translucent no matter where the drag stops.
+        gsap.set(skies[1], { opacity: clamp(cp, 0, 1) });
+        gsap.set(skies[2], { opacity: clamp(cp - 1, 0, 1) });
+
+        // While the finger (or a release tween) owns the position, the pill
+        // tracks it continuously and stretches mid-flight. A tap hands the pill
+        // over to the two-phase transition instead, which drives itself.
+        if (indicatorMode === 'track') {
+          const f = cp - Math.floor(cp);
+          gsap.set(highlight, {
+            x: navX(cp),
+            scaleX: 1 + 0.2 * Math.sin(f * Math.PI),
+            transformOrigin: '50% 50%',
+          });
+        }
+        buttons.forEach((b, i) => {
+          gsap.set(b, { opacity: 0.42 + 0.58 * (1 - Math.min(Math.abs(i - cp), 1)) });
+        });
+      }
+
+      // ---- A pointer can emit several moves per displayed frame, and each one
+      // used to run a full render. Coalescing onto rAF means the work happens
+      // once per frame, against the most recent position.
+      let queued = null, rafId = 0;
+      function scheduleRender(p) {
+        queued = p;
+        if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; render(queued); });
+      }
+      function cancelScheduled() {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      }
+
+      let snapTween = null;
+      function snapTo(target, duration) {
+        cancelScheduled();          // a stale frame must not clobber the tween
+        snapTween?.kill();
+        const dist = Math.abs(target - pos);
+        const proxy = { p: pos };
+        snapTween = gsap.to(proxy, {
+          p: target,
+          duration: duration ?? clamp(0.32 + dist * 0.34, 0.32, 0.8),
+          ease: 'power3.out',
+          onUpdate: () => render(proxy.p),
+        });
+        return snapTween;
+      }
+
+      /* ---- Pointer drag. Raw pointer events rather than Draggable so the file
+         stays dependency-free, and so the axis lock below can hand a vertical
+         gesture back to the page instead of swallowing it (same approach as
+         013's card deck). */
+      let drag = null;
+
+      frame.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.nav-btn, .fab')) return;
+        endPhase();                 // the finger takes the pill back immediately
+        snapTween?.kill();
+        drag = {
+          id: e.pointerId, x0: e.clientX, y0: e.clientY, pos0: pos,
+          axis: null, t: performance.now(), lastX: e.clientX, v: 0, sampled: false,
+        };
+        frame.classList.add('dragging');
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x0;
+        const dy = e.clientY - drag.y0;
+
+        if (!drag.axis) {
+          if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+          drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+          if (drag.axis === 'y') { drag = null; frame.classList.remove('dragging'); return; }
+          frame.setPointerCapture?.(e.pointerId);
+        }
+
+        let p = drag.pos0 - dx / W;
+        if (p < 0) p *= RUBBER;
+        else if (p > MAX) p = MAX + (p - MAX) * RUBBER;
+
+        // Velocity is an exponential moving average, not the last pair of
+        // events: one jittery sample before release used to swing the flick
+        // target a whole screen. Samples closer together than V_MIN_DT are
+        // skipped rather than divided by, which is what amplified the noise.
+        const now = performance.now();
+        const dt = now - drag.t;
+        if (dt >= V_MIN_DT) {
+          const inst = ((drag.lastX - e.clientX) / W) * (1000 / dt);
+          drag.v = drag.sampled ? drag.v + (inst - drag.v) * V_SMOOTH : inst;
+          drag.sampled = true;
+          drag.t = now;
+          drag.lastX = e.clientX;
+        }
+
+        scheduleRender(p);
+      });
+
+      function endDrag() {
+        if (!drag) return;
+        const { pos0, axis, v } = drag;
+        drag = null;
+        frame.classList.remove('dragging');
+        if (axis !== 'x') return;
+
+        // The last queued drag frame may still be pending; render it now so the
+        // tween starts from what is actually on screen.
+        if (rafId) { cancelScheduled(); render(queued); }
+
+        // Project the release velocity forward, then round — a fast flick turns
+        // over on a short distance while a slow drag still needs to pass half
+        // way. Clamped to one screen per gesture so a hard flick can't skip.
+        const start = Math.round(pos0);
+        const target = clamp(clamp(Math.round(pos + v * FLICK), start - 1, start + 1), 0, MAX);
+
+        // Carry the gesture's speed into the settle. With a fixed duration a
+        // hard flick decelerated exactly like a slow release, which read as a
+        // stall right where the finger was moving fastest.
+        const dist = Math.abs(target - pos);
+        snapTo(target, clamp(0.32 + dist * 0.34 - Math.abs(v) * 0.05, 0.26, 0.8));
+      }
+
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+
+      buttons.forEach((b, i) => b.addEventListener('click', () => {
+        const from = Math.round(clamp(pos, 0, MAX));
+        if (i !== from) phaseTo(from, i);
+        snapTo(i, 0.55);
+      }));
+
+      render(0);
+
+      // ---- Recording hooks: the offline director drives GSAP's own clock and
+      // can't synthesize a real drag, so it calls these instead to reproduce the
+      // same motion deterministically (same convention as 026's __demoScroll).
+      window.__demoSwipe = {
+        to(p, duration = 0.9, ease = 'power3.inOut') {
+          const proxy = { p: pos };
+          return gsap.to(proxy, { p, duration, ease, onUpdate: () => render(proxy.p) });
+        },
+        max: MAX,
+      };
+
+      // The Stage panel's "Save Recording" button renders with the _auto-hold
+      // storyboard, which calls this at t=0 and then waits — the whole clip is
+      // the swipe, so the beats live here. Set the panel's "Hold" to 6 sec.
+      window.__recordSettle = () => {
+        render(0);
+        const proxy = { p: 0 };
+        const drive = { onUpdate: () => render(proxy.p), ease: 'power3.inOut' };
+        return gsap.timeline()
+          .to(proxy, { p: 1, duration: 0.9, ...drive }, 0.6)
+          .to(proxy, { p: 2, duration: 0.9, ...drive }, 2.4)
+          .to(proxy, { p: 0, duration: 1.2, ...drive }, 4.2);
+      };
+      window.__recordHoldHint = 6;
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

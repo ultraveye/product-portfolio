@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GPA Tooltip / Kollegio</title>
+    <meta name="description" content="Just the GPA conversion tooltip card, isolated from the onboarding screen it floats over — opens, walks through a grading system with steps/formula/worked example, swaps live when a different chip (IB, A levels, Indian, Weighted 5.0) is picked, then closes." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         GPA CONVERSION TOOLTIP — the card itself, with the rest of the
+         onboarding screen it used to float over stripped away. No longer
+         absolutely positioned against a parent page — it's the root element,
+         centered by the shared stage harness like any other isolated
+         component prototype.
+         ========================================================================= */
+      .tt {
+        width: 432px;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        background: #FFFFFF; border: 1px solid #1326194D; border-radius: 8px;
+        padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+        box-shadow: 0 20px 44px -18px #13261940;
+      }
+      .tt-head { position: relative; width: 100%; border-bottom: 1px solid #1326194D; padding-bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .tt-tag {
+        display: inline-flex; align-items: center; justify-content: center; padding: 4px;
+        border-radius: 2px; background: #4588E51A;
+        font-size: 12px; line-height: 1; letter-spacing: 0.6px; text-transform: uppercase; color: #4588E5;
+      }
+      .tt-title { font-size: 24px; line-height: 1; color: #132619; }
+      .tt-sub { font-size: 14px; line-height: 1.2; color: #132619A6; }
+      .tt-close {
+        position: absolute; right: 0; top: -1px; width: 24px; height: 24px;
+        display: flex; align-items: center; justify-content: center; cursor: pointer;
+        background: none; border: none; padding: 0;
+      }
+      .tt-close svg { width: 24px; height: 24px; }
+
+      .tt-chips { width: 100%; display: flex; flex-wrap: wrap; gap: 12px; padding-bottom: 12px; }
+      .tt-chip {
+        display: inline-flex; align-items: center; gap: 12px; padding: 8px 12px;
+        border-radius: 60px; border: 1px solid #1326194D; background: #FFFFFF;
+        font-family: inherit; font-size: 14px; line-height: 1.2; color: #132619;
+        cursor: pointer; white-space: nowrap;
+      }
+      .tt-chip.is-selected { background: #227322; border-color: #227322; color: #F2EFE5; }
+      .tt-chip svg { width: 20px; height: 20px; display: none; }
+      .tt-chip.is-selected svg { display: block; }
+
+      .tt-content { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+      .tt-steps {
+        width: 100%; background: #F9F7F2; border: 1px solid #1326194D; border-radius: 4px;
+        padding: 16px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+      }
+      .tt-step { display: flex; align-items: center; gap: 8px; }
+      .tt-step .num {
+        width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%; background: #132619; color: #F2EFE5;
+        display: flex; align-items: center; justify-content: center; font-size: 10.67px; line-height: 1.25;
+      }
+      .tt-step .txt { font-size: 14px; line-height: 1.2; color: #132619; }
+
+      .tt-formula-block { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .tt-formula-label { font-size: 14px; line-height: 1.2; color: #132619A6; }
+      .tt-formula { font-size: 16px; line-height: 1.1; color: #132619; }
+
+      .tt-example {
+        width: 100%; height: 44px; border-radius: 8px;
+        background: #FFFFFF; border: 1px solid #1326194D;
+        display: flex; align-items: center; gap: 8px; padding: 12px 16px;
+        font-size: 16px; line-height: 1.1; white-space: nowrap; overflow: hidden;
+      }
+      .tt-example .lbl { color: #132619A6; }
+      .tt-example .expr { color: #132619; }
+      .tt-example .result { color: #227322; margin-left: auto; }
+    </style>
+  </head>
+  <body>
+    <div class="tt" id="tt">
+      <div class="tt-head">
+        <span class="tt-tag">New</span>
+        <div class="tt-title">Converting your grades to 4.0</div>
+        <div class="tt-sub">Just pick your grading system and we&rsquo;ll do the math.</div>
+        <button class="tt-close" id="ttClose" type="button">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17 7L7 17M7 7L17 17" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div class="tt-chips">
+        <button class="tt-chip is-selected" data-key="ib" type="button">
+          <span>IB</span>
+          <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.6667 5L7.5 14.1667L3.33333 10" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="tt-chip" data-key="alevels" type="button">
+          <span>A levels</span>
+          <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.6667 5L7.5 14.1667L3.33333 10" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="tt-chip" data-key="indian" type="button">
+          <span>Indian (10 pts)</span>
+          <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.6667 5L7.5 14.1667L3.33333 10" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="tt-chip" data-key="weighted" type="button">
+          <span>Weighted 5.0</span>
+          <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.6667 5L7.5 14.1667L3.33333 10" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div class="tt-content" id="ttContent">
+        <div class="tt-steps">
+          <div class="tt-step"><span class="num">1</span><span class="txt" id="ttStep1"></span></div>
+          <div class="tt-step"><span class="num">2</span><span class="txt" id="ttStep2"></span></div>
+        </div>
+        <div class="tt-formula-block">
+          <div class="tt-formula-label">How we got there</div>
+          <div class="tt-formula" id="ttFormula"></div>
+        </div>
+        <div class="tt-example">
+          <span class="lbl">Example</span>
+          <span class="expr" id="ttExpr"></span>
+          <span class="result" id="ttResult"></span>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Only the IB state is fully specced in Figma (sum-out-of-45 / divide-and-
+      // multiply / 36÷45 example). The other three chips are real UI in the
+      // design but have no worked-example frame of their own, so their steps
+      // and numbers below are a plausible, consistently-formatted extrapolation
+      // in the same two-step-plus-formula shape as the IB one.
+      const SYSTEMS = {
+        ib:       { step1: 'Sum your grades out of 45',                       step2: 'Divide by 45, then multiply by 4',        formula: 'Formula: (Your score ÷ 45) × 4',                expr: '(36÷45) x 4',   result: '3.20 / 4.0' },
+        alevels:  { step1: 'Turn each grade into points (A*/A=4, B=3, C=2)',   step2: 'Average the points across your subjects', formula: 'Formula: Sum of grade points ÷ subjects taken', expr: '(4+4+3) ÷ 3',   result: '3.67 / 4.0' },
+        indian:   { step1: 'Take your CGPA out of 10',                        step2: 'Divide by 10, then multiply by 4',        formula: 'Formula: (Your CGPA ÷ 10) × 4',                 expr: '(8.5÷10) x 4',  result: '3.40 / 4.0' },
+        weighted: { step1: 'Take your weighted GPA out of 5.0',               step2: 'Divide by 5, then multiply by 4',         formula: 'Formula: (Your weighted GPA ÷ 5) × 4',          expr: '(4.2÷5) x 4',   result: '3.36 / 4.0' },
+      };
+
+      const tt = document.getElementById('tt');
+      const closeBtn = document.getElementById('ttClose');
+      const chips = document.querySelectorAll('.tt-chip');
+      const step1El = document.getElementById('ttStep1');
+      const step2El = document.getElementById('ttStep2');
+      const formulaEl = document.getElementById('ttFormula');
+      const exprEl = document.getElementById('ttExpr');
+      const resultEl = document.getElementById('ttResult');
+
+      let open = false;
+      let current = 'ib';
+
+      function paint(key) {
+        const s = SYSTEMS[key];
+        step1El.textContent = s.step1;
+        step2El.textContent = s.step2;
+        formulaEl.textContent = s.formula;
+        exprEl.textContent = s.expr;
+        resultEl.textContent = '= ' + s.result;
+      }
+
+      function openTooltip() {
+        if (open) return;
+        open = true;
+        tt.style.pointerEvents = 'auto';
+        gsap.killTweensOf(tt);
+        gsap.fromTo(tt, { opacity: 0, scale: 0.92, y: -10 }, { opacity: 1, scale: 1, y: 0, duration: 0.42, ease: 'power3.out' });
+      }
+
+      function closeTooltip() {
+        if (!open) return;
+        open = false;
+        tt.style.pointerEvents = 'none';
+        gsap.killTweensOf(tt);
+        gsap.to(tt, { opacity: 0, scale: 0.94, y: -6, duration: 0.26, ease: 'power2.inOut' });
+      }
+
+      function selectSystem(key) {
+        if (key === current) return;
+        current = key;
+        chips.forEach((c) => c.classList.toggle('is-selected', c.dataset.key === key));
+        paint(key);
+      }
+
+      // The card sits fully visible and settled from the start — no open pop-in,
+      // no close. openTooltip/closeTooltip above stay available for manual
+      // interaction (e.g. clicking the X), but reset()/play() never hide it.
+      function reset() {
+        gsap.killTweensOf(tt);
+        open = true;
+        current = 'ib';
+        chips.forEach((c) => c.classList.toggle('is-selected', c.dataset.key === 'ib'));
+        paint('ib');
+        gsap.set(tt, { opacity: 1, scale: 1, y: 0, pointerEvents: 'auto' });
+      }
+
+      closeBtn.addEventListener('click', closeTooltip);
+      chips.forEach((chip) => chip.addEventListener('click', () => selectSystem(chip.dataset.key)));
+
+      /* ==========================================================================
+         Recording hook — same convention as 009's __demoPull / 010's __demoShuffle
+         / 011's __recordSettle / 012's __demoGradeChange. Individual beats are
+         exposed so a hand-written storyboard can drive them one at a time on the
+         recorder's own clock, rather than trusting this file's own wall-clock
+         `load` timing. `play()` is the live-browsing version — now the whole
+         prototype is just this card, so it stays visible throughout and just
+         loops the chip cycle back around to IB, holding on each.
+         ========================================================================== */
+      window.__demoGpaTooltip = {
+        reset,
+        open: openTooltip,
+        close: closeTooltip,
+        selectSystem,
+        play() {
+          reset();
+          return gsap.timeline({ repeat: -1 })
+            .call(() => selectSystem('alevels'), null, 0.8)
+            .call(() => selectSystem('indian'), null, 1.6)
+            .call(() => selectSystem('weighted'), null, 2.4)
+            .call(() => selectSystem('ib'), null, 3.2)
+            .to({}, { duration: 0.6 }, 3.6);
+        },
+      };
+      window.__recordSettle = function () {
+        window.__demoGpaTooltip.play();
+      };
+
+      reset();
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.35, () => window.__demoGpaTooltip.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

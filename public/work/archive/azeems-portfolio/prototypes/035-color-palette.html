@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Color Palette</title>
+    <meta name="description" content="The Kollegio palette as two endless columns of swatches drifting in opposite directions, left down and right up. The card always fills the stage frame edge to edge, whatever size the frame is, so there is never any background showing." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens — Figma "draft 2.0", "Color - kollegio" (87:2934).
+         Designed at 1400×1400: two 700px columns of 280px swatches.
+         ============================================================ */
+      :root {
+        --g1-400:        #132619;               /* color/g1/400 */
+        --g1-200:        rgba(19, 38, 25, 0.3); /* color/g1/200 — swatch border */
+        --off-white-400: #F2EFE5;               /* color/off-white/400 */
+        --design:        1400px;
+        --col:           700px;
+        --swatch-h:      280px;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* The stage is sized from JS to exactly the harness frame (see fit()),
+         so the swatches cover it edge to edge and no background shows. */
+      .stage {
+        position: relative;
+        width: 1080px;
+        height: 1080px;
+        overflow: clip;
+        background: var(--g1-400);
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-weight: 700;
+        font-synthesis: none;
+        user-select: none;
+      }
+      /* Laid out at design size and scaled to the frame's width. */
+      .canvas {
+        position: absolute;
+        left: 0; top: 0;
+        width: var(--design);
+        transform-origin: 0 0;
+      }
+      .col {
+        position: absolute;
+        top: 0;
+        width: var(--col);
+        will-change: transform;
+      }
+      .col.left  { left: 0; }
+      .col.right { left: var(--col); }
+
+      .row { display: flex; height: var(--swatch-h); }
+      .swatch {
+        position: relative;
+        flex: 1 1 0;
+        height: var(--swatch-h);
+        border: 2px solid var(--g1-200);
+        overflow: clip;
+      }
+      .swatch .name {
+        position: absolute;
+        left: 30px; top: 22px;
+        margin: 0;
+        font-size: 64px;
+        line-height: 1.25;
+        letter-spacing: -1.28px;
+        white-space: nowrap;
+      }
+      .swatch .hex {
+        position: absolute;
+        left: 30px; bottom: 30px;
+        margin: 0;
+        font-size: 32px;
+        line-height: 1.25;
+        letter-spacing: -0.64px;
+      }
+      /* Half-width swatches (Pure Grey / Pure Black) set the name at 32px. */
+      .swatch.small .name { font-size: 32px; letter-spacing: -0.64px; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage" data-stage-target>
+      <div class="canvas" id="canvas">
+        <div class="col left" id="colLeft"></div>
+        <div class="col right" id="colRight"></div>
+      </div>
+    </div>
+
+    <script>
+      // Columns top → bottom, as in Figma. A row is one or more swatches side by side.
+      // (G1's hex reads #227322 in the Figma file too — kept as designed.)
+      const LEFT = [
+        [{ name: 'Kollegio G1',     hex: '#227322', bg: '#132619', ink: 'var(--off-white-400)' }],
+        [{ name: 'Kollegio G3',     hex: '#77CC5B', bg: '#77CC5B', ink: '#132619' }],
+        [{ name: 'Kollegio Yellow', hex: '#FFBB33', bg: '#FFBB33', ink: '#132619' }],
+        [{ name: 'Kollegio Pink',   hex: '#F23D97', bg: '#F23D97', ink: 'var(--off-white-400)' }],
+        [{ name: 'Pure White',      hex: '#FFFFFF', bg: '#FFFFFF', ink: '#132619' }],
+      ];
+      const RIGHT = [
+        [{ name: 'Kollegio G2',        hex: '#227322', bg: '#227322', ink: 'var(--off-white-400)' }],
+        [{ name: 'Kollegio Off-White', hex: '#F2EFE5', bg: '#F2EFE5', ink: '#132619' }],
+        [{ name: 'Kollegio O1',        hex: '#E54D00', bg: '#E54D00', ink: '#F2EFE5' }],
+        [{ name: 'Kollegio B2',        hex: '#4588E5', bg: '#4588E5', ink: '#F2EFE5' }],
+        [
+          { name: 'Pure Grey',  hex: '#66726A', bg: '#66726A', ink: '#F2EFE5', small: true },
+          { name: 'Pure Black', hex: '#000000', bg: '#000000', ink: '#F2EFE5', small: true },
+        ],
+      ];
+
+      const DESIGN = 1400;               // design width, and each column's loop length
+      const LOOP = LEFT.length * 280;    // one full sequence = 1400px
+      const DURATION = 12;               // seconds per sequence
+
+      const stage = document.getElementById('stage');
+      const canvas = document.getElementById('canvas');
+      const colLeft = document.getElementById('colLeft');
+      const colRight = document.getElementById('colRight');
+
+      function sequenceHTML(rows) {
+        return rows.map((row) => `<div class="row">${row.map((s) => `
+          <div class="swatch${s.small ? ' small' : ''}" style="background:${s.bg};color:${s.ink}">
+            <p class="name">${s.name}</p>
+            <p class="hex">${s.hex}</p>
+          </div>`).join('')}</div>`).join('');
+      }
+
+      /* ---- Fill the frame ----
+         The harness draws its background at state.w × state.h and scales the
+         prototype by the Zoom slider. Size the stage to frame ÷ zoom so that,
+         once zoomed, it lands exactly on the background and covers it. Then
+         scale the 1400-wide design to the stage's width; height is whatever
+         the frame's aspect leaves, and the columns repeat enough to fill it. */
+      let copies = 0;
+      function fit() {
+        const bg = document.getElementById('stage-bg');
+        const bezel = document.getElementById('stage-bezel');
+        let W = 1080, H = 1080, zoom = 1;
+        if (bg) {
+          W = parseFloat(bg.style.width) || bg.offsetWidth || W;
+          H = parseFloat(bg.style.height) || bg.offsetHeight || H;
+        }
+        if (bezel) {
+          const m = /scale\(([\d.]+)\)/.exec(bezel.style.transform);
+          if (m) zoom = parseFloat(m[1]) || 1;
+        }
+        W /= zoom; H /= zoom;
+        stage.style.width = W + 'px';
+        stage.style.height = H + 'px';
+
+        const k = W / DESIGN;
+        canvas.style.transform = `scale(${k})`;
+        const need = Math.ceil(H / k / LOOP) + 1;   // + one sequence of travel
+        if (need !== copies) {
+          copies = need;
+          colLeft.innerHTML = sequenceHTML(LEFT).repeat(copies);
+          colRight.innerHTML = sequenceHTML(RIGHT).repeat(copies);
+        }
+      }
+
+      /* ---- Motion: left column drifts down, right drifts up, seamlessly.
+         Each moves exactly one sequence per DURATION, and the sequence
+         repeats, so the last frame of a cycle is the first. */
+      let loops = null;
+      function start() {
+        if (loops) loops.forEach((t) => t.kill());
+        loops = [
+          gsap.fromTo(colLeft,  { y: -LOOP }, { y: 0,     duration: DURATION, ease: 'none', repeat: -1 }),
+          gsap.fromTo(colRight, { y: 0 },     { y: -LOOP, duration: DURATION, ease: 'none', repeat: -1 }),
+        ];
+      }
+
+      fit();
+      gsap.set(colLeft, { y: -LOOP });
+
+      /* ---- Recording hook: one full cycle is a seamless loop. ---- */
+      window.__recordHoldHint = DURATION;
+      window.__recordSettle = () => { start(); };
+
+      if (!window.__capture) start();
+    </script>
+
+    <!-- Shared stage harness: centres this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+    <script>
+      // _stage.js builds the harness on DOMContentLoaded; this listener is
+      // registered after its own, so it runs once the harness exists. Refit
+      // then, and whenever the frame size (background) or zoom (bezel) changes.
+      function hookHarness() {
+        // This card is square: if the shared Stage size was left on a
+        // non-square preset by another prototype, reset it to 1:1·1080.
+        const st = window.__stage && window.__stage.state;
+        if (st && st.w !== st.h) window.__stage.set({ w: 1080, h: 1080 });
+        fit();
+        const bgEl = document.getElementById('stage-bg');
+        const bezelEl = document.getElementById('stage-bezel');
+        if (bgEl) new MutationObserver(() => fit()).observe(bgEl, { attributes: true, attributeFilter: ['style'] });
+        if (bezelEl) new MutationObserver(() => fit()).observe(bezelEl, { attributes: true, attributeFilter: ['style'] });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookHarness);
+      else hookHarness();
+    </script>
+  </body>
+</html>

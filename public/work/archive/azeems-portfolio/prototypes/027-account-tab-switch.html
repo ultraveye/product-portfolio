@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Account Tab Switch</title>
+    <meta name="description" content="A three-tab account switcher — Checking, Spending and Investment — with a sliding pill indicator in the bottom nav and a crossfade between screens." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      .frame {
+        position: relative;
+        width: 393px;
+        height: 852px;
+        border-radius: 48px;
+        overflow: clip;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+        color: #000;
+        user-select: none;
+      }
+      .abs { position: absolute; }
+
+      /* ---- Shared blue-gradient backdrop behind every screen ---- */
+      .sky {
+        left: 0; top: 0; width: 393px; height: 852px; z-index: 0;
+        background-image: linear-gradient(180deg,
+          rgb(88, 154, 210) 0%,
+          rgb(117, 182, 239) 20%,
+          rgb(145, 204, 255) 45%,
+          rgb(178, 219, 255) 70%,
+          rgb(214, 233, 255) 100%);
+      }
+
+      /* ---- Status bar (shared chrome across screens) ---- */
+      .status { left: 0; top: 0; width: 393px; height: 60px; overflow: clip; z-index: 10; }
+      .island { left: 133px; top: 12px; width: 126px; height: 36px; border-radius: 18px; background: #000; }
+      .time-vec { left: 49px; top: 23px; }
+      .sig { left: 280px; top: 24px; }
+      .wifi { left: 307px; top: 24px; }
+      .batt { left: 333px; top: 24px; }
+
+      /* ---- Screens: stacked, crossfaded by JS ---- */
+      .screens { left: 0; top: 0; width: 393px; height: 852px; z-index: 1; }
+      .screen {
+        position: absolute; inset: 0;
+        opacity: 0; pointer-events: none;
+      }
+      .screen.active { opacity: 1; pointer-events: auto; }
+
+      .hdr { left: 24px; top: 76px; width: 345px; display: flex; align-items: flex-start; justify-content: space-between; }
+      .hdr .label { font-size: 16px; font-weight: 500; color: #fff; opacity: 0.92; }
+      .avatar {
+        width: 40px; height: 40px; border-radius: 50%;
+        background: radial-gradient(circle at 32% 28%, #ffd479, #ff9147);
+        border: 2px solid rgba(255,255,255,0.55);
+      }
+      .eye-btn {
+        position: absolute; right: 24px; width: 32px; height: 32px; border-radius: 90px;
+        background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center;
+      }
+
+      .amount-lg { position: absolute; left: 24px; font-size: 56px; font-weight: 700; line-height: 100%; color: #fff; }
+      .amount-md { position: absolute; left: 24px; font-size: 40px; font-weight: 700; line-height: 100%; color: #fff; }
+
+      .pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 90px; font-size: 14px; }
+      .pill.ghost { background: rgba(255,255,255,0.3); color: #fff; }
+      .pill.gain { background: rgba(51,160,53,0.18); color: #1f7a21; font-weight: 600; }
+      .badge-visa {
+        display: flex; align-items: center; justify-content: center;
+        width: 62px; height: 40px; border-radius: 10px; background: #fff;
+        font-style: italic; font-weight: 700; font-size: 14px; letter-spacing: -0.02em; color: #1a1f71;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+      }
+
+      .card-white {
+        position: absolute; background: #fff; border-radius: 20px;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+      }
+      .card-title { font-size: 16px; font-weight: 600; color: #000; }
+      .card-sub { font-size: 13px; color: rgba(0,0,0,0.5); margin-top: 2px; }
+      .chev-link { display: flex; align-items: center; gap: 4px; font-size: 13px; color: rgba(0,0,0,0.55); font-weight: 500; }
+
+      /* avatar stack (referral card) */
+      .stack { display: flex; }
+      .stack .dot {
+        width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+        font-size: 12px; font-weight: 700; color: #fff; border: 2px solid #fff; margin-left: -10px;
+      }
+      .stack .dot:first-child { margin-left: 0; }
+      .dot.h { background: #2A0053; }
+      .dot.r { background: #33A035; }
+      .dot.a { background: #C79BFF; }
+      .dot.more { background: #D9D9D9; color: #666; }
+
+      /* transaction rows */
+      .tx-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+      .tx-row + .tx-row { border-top: 1px solid rgba(0,0,0,0.06); }
+      .tx-icon { flex-shrink: 0; width: 40px; height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; }
+      .tx-icon.out { background: rgba(224,54,54,0.1); }
+      .tx-icon.in { background: rgba(51,160,53,0.1); }
+      .tx-meta { flex: 1 0 0; min-width: 0; }
+      .tx-name { font-size: 15px; font-weight: 500; color: #000; }
+      .tx-date { font-size: 12px; color: rgba(0,0,0,0.45); margin-top: 2px; }
+      .tx-amt { text-align: right; flex-shrink: 0; }
+      .tx-amt .p1 { font-size: 15px; font-weight: 600; color: #000; white-space: nowrap; }
+      .tx-amt .p2 { font-size: 11px; color: rgba(0,0,0,0.4); margin-top: 2px; white-space: nowrap; }
+
+      /* ticker badges */
+      .tick {
+        width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+        color: #fff; font-size: 13px; font-weight: 700; flex-shrink: 0;
+      }
+      .tick.sm { width: 28px; height: 28px; border-radius: 9px; font-size: 11px; margin-left: -8px; border: 2px solid #fff; }
+      .tick.sm:first-child { margin-left: 0; }
+      .tick.apple { background: #111; }
+      .tick.google { background: #EA4335; }
+      .tick.cola { background: #E4032E; }
+      .tick.tesla { background: #CC0000; }
+      .tick.more { background: #EEE; color: #888; }
+
+      /* nav bar */
+      .navwrap { left: 0; bottom: 28px; width: 393px; display: flex; align-items: center; justify-content: center; gap: 12px; z-index: 20; }
+      .navpill { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px; border-radius: 32px; background: rgba(255,255,255,0.92); box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
+      .nav-highlight { position: absolute; top: 8px; left: 8px; width: 48px; height: 40px; border-radius: 20px; background: #F1E0FF; z-index: 0; }
+      .nav-btn { position: relative; z-index: 1; width: 48px; height: 40px; border: none; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+      .nav-btn svg { display: block; }
+      .fab {
+        width: 56px; height: 56px; border-radius: 56px; background: #2A0053;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center;
+        border: none; cursor: pointer; flex-shrink: 0;
+      }
+      .home-indicator { left: 50%; bottom: 8px; width: 134px; height: 5px; border-radius: 100px; background: #fff; transform: translateX(-50%); z-index: 21; }
+
+      /* investment sparkline flourish */
+      .spark { left: 0; top: 270px; opacity: 0.55; }
+    </style>
+  </head>
+  <body>
+    <div class="frame" id="frame" data-stage-target data-own-status-bar>
+      <div class="abs sky"></div>
+
+      <!-- Status bar -->
+      <div class="abs status">
+        <div class="abs island"></div>
+        <svg class="abs time-vec" width="37" height="14" viewBox="0 0 37 14" fill="none">
+          <path d="M4.937 0C2.054 0 0 1.978 0 4.685C0 4.685 0 4.704 0 4.704C0 7.236 1.787 9.102 4.338 9.102C6.162 9.102 7.323 8.169 7.811 7.116C7.811 7.116 7.995 7.116 7.995 7.116C7.995 7.217 7.986 7.319 7.986 7.42C7.884 9.971 6.991 12.041 4.882 12.041C3.712 12.041 2.892 11.431 2.542 10.498C2.542 10.498 2.515 10.405 2.515 10.405C2.515 10.405 0.175 10.405 0.175 10.405C0.175 10.405 0.193 10.507 0.193 10.507C0.617 12.549 2.441 14 4.882 14C8.225 14 10.242 11.339 10.242 6.848C10.242 6.848 10.242 6.829 10.242 6.829C10.242 2.024 7.774 0 4.937 0ZM4.928 7.273C3.417 7.273 2.321 6.164 2.321 4.62C2.321 4.62 2.321 4.602 2.321 4.602C2.321 3.114 3.491 1.941 4.955 1.941C6.429 1.941 7.581 3.133 7.581 4.657C7.581 4.657 7.581 4.676 7.581 4.676C7.581 6.182 6.429 7.273 4.928 7.273Z" fill="#000"/>
+          <path d="M14.424 5.027C15.272 5.027 15.889 4.38 15.889 3.567C15.889 2.745 15.272 2.107 14.424 2.107C13.586 2.107 12.96 2.745 12.96 3.567C12.96 4.38 13.586 5.027 14.424 5.027ZM14.424 11.884C15.272 11.884 15.889 11.246 15.889 10.424C15.889 9.601 15.272 8.964 14.424 8.964C13.586 8.964 12.96 9.601 12.96 10.424C12.96 11.246 13.586 11.884 14.424 11.884Z" fill="#000"/>
+          <path d="M25.054 13.667C25.054 13.667 27.329 13.667 27.329 13.667C27.329 13.667 27.329 11.108 27.329 11.108C27.329 11.108 29.116 11.108 29.116 11.108C29.116 11.108 29.116 9.139 29.116 9.139C29.116 9.139 27.329 9.139 27.329 9.139C27.329 9.139 27.329 0.333 27.329 0.333C27.329 0.333 23.967 0.333 23.967 0.333C22.161 3.086 20.273 6.154 18.551 9.158C18.551 9.158 18.551 11.108 18.551 11.108C18.551 11.108 25.054 11.108 25.054 11.108C25.054 11.108 25.054 13.667 25.054 13.667ZM20.761 9.195C20.761 9.195 20.761 9.056 20.761 9.056C22.051 6.792 23.589 4.325 24.952 2.236C24.952 2.236 25.09 2.236 25.09 2.236C25.09 2.236 25.09 9.195 25.09 9.195C25.09 9.195 20.761 9.195 20.761 9.195Z" fill="#000"/>
+          <path d="M34.624 13.667C34.624 13.667 37 13.667 37 13.667C37 13.667 37 0.333 37 0.333C37 0.333 34.633 0.333 34.633 0.333C34.633 0.333 31.16 2.782 31.16 2.782C31.16 2.782 31.16 5.027 31.16 5.027C31.16 5.027 34.467 2.68 34.467 2.68C34.467 2.68 34.624 2.68 34.624 2.68C34.624 2.68 34.624 13.667 34.624 13.667Z" fill="#000"/>
+        </svg>
+        <svg class="abs sig" width="22" height="13" viewBox="0 0 22 13" fill="none">
+          <rect x="0" y="8" width="4" height="5" rx="1.5" fill="#000"/>
+          <rect x="6" y="6" width="4" height="7" rx="1.5" fill="#000"/>
+          <rect x="12" y="3" width="4" height="10" rx="1.5" fill="#000"/>
+          <rect x="18" y="0" width="4" height="13" rx="1.5" fill="#000"/>
+        </svg>
+        <svg class="abs wifi" width="17" height="13" viewBox="0 0 17 13" fill="none">
+          <path d="M8.5 11.6 6.2 9.1a3.3 3.3 0 0 1 4.6 0L8.5 11.6ZM4.6 7.4a6 6 0 0 1 7.8 0l1.5-1.6a8.2 8.2 0 0 0-10.8 0l1.5 1.6ZM1.5 4.1a10.7 10.7 0 0 1 14 0L17 2.5a12.9 12.9 0 0 0-17 0l1.5 1.6Z" fill="#000"/>
+        </svg>
+        <svg class="abs batt" width="28" height="13" viewBox="0 0 28 13" fill="none">
+          <rect x="0.5" y="0.5" width="24" height="12" rx="3.5" stroke="#000"/>
+          <rect x="2" y="2" width="21" height="9" rx="2" fill="#000"/>
+          <rect x="26" y="4" width="1.5" height="4.5" rx="0.75" fill="#000"/>
+        </svg>
+      </div>
+
+      <!-- Screens -->
+      <div class="abs screens" id="screens">
+
+        <!-- ============ CHECKING ============ -->
+        <section class="screen active" data-screen="checking">
+          <div class="abs hdr">
+            <span class="label">Checking account</span>
+            <div class="avatar"></div>
+          </div>
+          <div class="eye-btn" style="top: 128px;">
+            <svg width="16" height="16" viewBox="0 0 22 16" fill="none">
+              <path d="M1 8C1 8 4.6 1 11 1C17.4 1 21 8 21 8C21 8 17.4 15 11 15C4.6 15 1 8 1 8ZM13.5 8C13.5 9.381 12.381 10.5 11 10.5C9.619 10.5 8.5 9.381 8.5 8C8.5 6.619 9.619 5.5 11 5.5C12.381 5.5 13.5 6.619 13.5 8Z" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="amount-lg" style="top: 114px;">$12,947</div>
+
+          <div class="abs" style="left: 24px; top: 210px;">
+            <div class="pill ghost">
+              <span style="width:20px;height:20px;border-radius:50%;background:#2A0053;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;">$1</span>
+              <span>= PKR 279 Today</span>
+            </div>
+          </div>
+          <div class="abs badge-visa" style="right: 24px; top: 205px;">VISA</div>
+
+          <div class="card-white abs" style="left:24px; top:262px; width:345px; padding:18px 20px;">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <div>
+                <div class="card-title">3 friends signed up</div>
+                <div class="card-sub">Each one sends, you both earn $40</div>
+              </div>
+              <div class="stack">
+                <div class="dot h">H</div>
+                <div class="dot r">R</div>
+                <div class="dot a">A</div>
+                <div class="dot more">+6</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-white abs" style="left:16px; top:356px; width:361px; bottom:0; padding:20px 16px 0; overflow: clip;">
+            <div class="card-title" style="margin-bottom: 6px;">Transactions</div>
+            <div class="tx-row">
+              <div class="tx-icon out">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 12L12 4M12 4H5M12 4V11" stroke="#E03636" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="tx-meta"><div class="tx-name">My HBL Account...</div><div class="tx-date">May 30 | 12:20</div></div>
+              <div class="tx-amt"><div class="p1">-USD 10,000</div><div class="p2">PKR 2784125.00</div></div>
+            </div>
+            <div class="tx-row">
+              <div class="tx-icon in">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 12H11M4 12V5" stroke="#33A035" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="tx-meta"><div class="tx-name">Oversee</div><div class="tx-date">May 26 | 2:20</div></div>
+              <div class="tx-amt"><div class="p1">+$40</div></div>
+            </div>
+            <div class="tx-row">
+              <div class="tx-icon in">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 12H11M4 12V5" stroke="#33A035" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="tx-meta"><div class="tx-name">Currency Cloud</div><div class="tx-date">May 26 | 1:11</div></div>
+              <div class="tx-amt"><div class="p1">+USD 4,000</div></div>
+            </div>
+            <div class="tx-row">
+              <div class="tx-icon in">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 12H11M4 12V5" stroke="#33A035" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="tx-meta"><div class="tx-name">Currency Cloud</div><div class="tx-date">April 26 | 3:16</div></div>
+              <div class="tx-amt"><div class="p1">+USD 2,000</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ INVESTMENT ============ -->
+        <section class="screen" data-screen="investment">
+          <div class="abs hdr">
+            <span class="label">Investment Account</span>
+            <div class="avatar"></div>
+          </div>
+          <div class="amount-md" style="top: 108px;">$261</div>
+          <div class="abs" style="left: 24px; top: 160px;">
+            <span class="pill gain">1.24%&nbsp;&nbsp;+$5.00</span>
+          </div>
+
+          <svg class="abs spark" width="393" height="90" viewBox="0 0 393 90" fill="none">
+            <path d="M0 60 C 60 60, 60 20, 120 30 S 220 75, 280 40 S 360 5, 393 15" stroke="#fff" stroke-width="2" fill="none"/>
+          </svg>
+
+          <div class="card-white abs" style="left:24px; top:296px; width:166px; height:140px; padding:16px;">
+            <div style="width:32px;height:32px;border-radius:8px;background:#F3E4C8;display:flex;align-items:center;justify-content:center;margin-bottom:34px;">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="#B8860B" stroke-width="1.4"/><path d="M8 5v6M6 6.5h2.5a1.5 1.5 0 0 1 0 3H6" stroke="#B8860B" stroke-width="1.2" stroke-linecap="round"/></svg>
+            </div>
+            <div class="card-sub" style="margin-top:0;">Investment balance</div>
+            <div style="font-size:22px; font-weight:700; margin-top:4px;">$65</div>
+          </div>
+
+          <div class="card-white abs" style="left:203px; top:296px; width:166px; height:140px; padding:16px;">
+            <div class="stack" style="margin-bottom:34px;">
+              <div class="tick sm apple">A</div>
+              <div class="tick sm google">G</div>
+              <div class="tick sm cola">C</div>
+              <div class="tick sm more">+2</div>
+            </div>
+            <div class="card-sub" style="margin-top:0;">Your invesments</div>
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
+              <span style="font-size:14px;font-weight:600;">&nbsp;</span>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="#000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+
+          <div class="card-white abs" style="left:24px; top:448px; width:345px; padding:14px 16px; display:flex; align-items:center; gap:12px;">
+            <div class="tick apple">A</div>
+            <div>
+              <div class="card-title" style="font-size:15px;">Investing $256.00 in Apple</div>
+              <div class="card-sub">Waiting for market to open</div>
+            </div>
+          </div>
+
+          <div class="card-white abs" style="left:24px; top:512px; width:345px; padding:14px 16px; display:flex; align-items:center; gap:12px;">
+            <div style="width:40px;height:40px;border-radius:12px;background:#EFE3D6;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 15c1-5 4-8 8-8M16 5l-2 1 1 2" stroke="#8B5E34" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="15" r="2" stroke="#8B5E34" stroke-width="1.4"/></svg>
+            </div>
+            <div class="card-title" style="font-size:15px; flex:1 0 0;">Discover more stocks to trade</div>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="#000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+
+          <div class="abs" style="left:24px; top:584px; width:345px; display:flex; align-items:center; justify-content:space-between;">
+            <span class="card-title" style="color:#fff;">Your watchlist</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+
+          <div class="card-white abs" style="left:16px; top:624px; width:361px; bottom:0; padding:16px; overflow: clip;">
+            <div class="tx-row" style="border-top:none; padding-top:0;">
+              <div class="tick google" style="border-radius:50%;">G</div>
+              <div class="tx-meta"><div class="tx-name">Alphabet Class A</div></div>
+              <div class="tx-amt"><div class="p1">$118.76</div><div class="p2" style="color:#1f7a21;">+$23.22 (3.2%)</div></div>
+            </div>
+            <div class="tx-row">
+              <div class="tick tesla" style="border-radius:50%;">T</div>
+              <div class="tx-meta"><div class="tx-name">Tesla</div></div>
+              <div class="tx-amt"><div class="p1">$118.76</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ SPENDING ============ -->
+        <section class="screen" data-screen="spending">
+          <div class="abs hdr">
+            <span class="label">Spending account</span>
+          </div>
+          <div class="eye-btn" style="top: 76px;">
+            <svg width="16" height="16" viewBox="0 0 22 16" fill="none">
+              <path d="M1 8C1 8 4.6 1 11 1C17.4 1 21 8 21 8C21 8 17.4 15 11 15C4.6 15 1 8 1 8ZM13.5 8C13.5 9.381 12.381 10.5 11 10.5C9.619 10.5 8.5 9.381 8.5 8C8.5 6.619 9.619 5.5 11 5.5C12.381 5.5 13.5 6.619 13.5 8Z" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="amount-lg" style="top: 114px;">$12,947</div>
+
+          <div class="card-white abs" style="left:16px; top:210px; width:361px; height:220px; padding:20px; overflow:clip;">
+            <div class="abs" style="right:20px; top:20px; font-style:italic; font-weight:700; font-size:15px; color:#1a1f71;">VISA</div>
+            <svg class="abs" style="left:0; top:0;" width="361" height="220" viewBox="0 0 361 220" fill="none">
+              <g stroke="rgba(0,0,0,0.18)" stroke-width="1.4" stroke-dasharray="4 4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                <path d="M40 170 L120 90 L150 120 L100 150 Z" />
+                <path d="M120 90 L170 40 L190 60 L150 120" />
+                <path d="M190 60 L260 30" />
+                <path d="M60 190 L100 150" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="abs" style="left:16px; top:454px; width:361px; display:flex; gap:8px;">
+            <span class="pill" style="background:#EEE; color:#000;">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="3" width="12" height="8" rx="1.5" stroke="#000" stroke-width="1.2"/><path d="M1 6h12" stroke="#000" stroke-width="1.2"/></svg>
+              Details
+            </span>
+            <span class="pill" style="background:#EEE; color:#000;">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="3" cy="4" r="1.4" stroke="#000" stroke-width="1.1"/><path d="M1 4h4M7 4h6" stroke="#000" stroke-width="1.1"/><circle cx="10" cy="9" r="1.4" stroke="#000" stroke-width="1.1"/><path d="M1 9h6M12 9h1" stroke="#000" stroke-width="1.1"/></svg>
+              Controls
+            </span>
+            <span class="pill" style="background:#EEE; color:#000;">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2" y="6" width="10" height="7" rx="1.4" stroke="#000" stroke-width="1.1"/><path d="M4.5 6V4a2.5 2.5 0 0 1 5 0v2" stroke="#000" stroke-width="1.1"/></svg>
+              PIN
+            </span>
+          </div>
+
+          <div class="abs card-title" style="left:24px; top:522px; color:#fff;">Card transactions</div>
+
+          <div class="card-white abs" style="left:16px; top:560px; width:361px; padding:8px 16px 0; bottom:0; overflow:clip;">
+            <div class="tx-row" style="border-top:none;">
+              <div class="tx-icon in">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 12H11M4 12V5" stroke="#33A035" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="tx-meta"><div class="tx-name">Checking account</div><div class="tx-date">May 12 | 12:20</div></div>
+              <div class="tx-amt"><div class="p1">USD 250</div></div>
+            </div>
+            <div class="tx-row">
+              <div class="tx-icon in">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 12H11M4 12V5" stroke="#33A035" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="tx-meta"><div class="tx-name">Checking account</div><div class="tx-date">May 12 | 12:20</div></div>
+              <div class="tx-amt"><div class="p1">USD 250</div></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Bottom nav -->
+      <div class="abs navwrap">
+        <div class="navpill" id="navPill">
+          <div class="nav-highlight" id="navHighlight"></div>
+          <button class="nav-btn" data-target="checking" aria-label="Checking">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 9.5 10 3l7 6.5" stroke="#2A0053" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 8.5V17h10V8.5" stroke="#2A0053" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="nav-btn" data-target="spending" aria-label="Spending">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="2" y="5" width="16" height="11" rx="2.4" stroke="#2A0053" stroke-width="1.6"/><path d="M2 8.5h16" stroke="#2A0053" stroke-width="1.6"/></svg>
+          </button>
+          <button class="nav-btn" data-target="investment" aria-label="Investment">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 15V9M9 15V4M15 15v-7" stroke="#2A0053" stroke-width="1.6" stroke-linecap="round"/><path d="M2 17h16" stroke="#2A0053" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <button class="fab" aria-label="Add">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 3v14M3 10h14" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="abs home-indicator"></div>
+    </div>
+
+    <script>
+      const buttons = Array.from(document.querySelectorAll('.nav-btn'));
+      const highlight = document.getElementById('navHighlight');
+      const screensByName = {};
+      document.querySelectorAll('.screen').forEach((s) => (screensByName[s.dataset.screen] = s));
+
+      // ---- Sliding highlight sits behind whichever nav icon is active. Its
+      // left offset is read from the button's own layout rather than hardcoded,
+      // so re-flowing the pill (adding a 4th tab, say) never desyncs it.
+      function highlightFor(name) {
+        const btn = buttons.find((b) => b.dataset.target === name);
+        return btn.offsetLeft;
+      }
+
+      let current = 'checking';
+      gsap.set(highlight, { x: highlightFor(current) });
+
+      function switchTo(name) {
+        if (name === current) return;
+        const from = screensByName[current];
+        const to = screensByName[name];
+        current = name;
+
+        gsap.to(highlight, { x: highlightFor(name), duration: 0.45, ease: 'power3.out' });
+
+        gsap.timeline()
+          .to(from, { opacity: 0, y: -8, duration: 0.22, ease: 'power1.in', onComplete: () => from.classList.remove('active') })
+          .set(to, { y: 10 })
+          .add(() => to.classList.add('active'))
+          .to(to, { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out' }, '-=0.05');
+      }
+
+      buttons.forEach((b) => b.addEventListener('click', () => switchTo(b.dataset.target)));
+
+      // ---- Recording hook: cycles through the three tabs, matching the
+      // convention used by the other studies' __recordSettle/__demoX (see 026).
+      window.__recordSettle = () => {
+        const tl = gsap.timeline();
+        tl.call(() => switchTo('checking'), null, 0.4);
+        tl.call(() => switchTo('spending'), null, 2.0);
+        tl.call(() => switchTo('investment'), null, 3.6);
+        tl.call(() => switchTo('checking'), null, 5.2);
+        return tl;
+      };
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

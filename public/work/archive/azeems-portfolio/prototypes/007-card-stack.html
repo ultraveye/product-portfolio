@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Card Stack — Open &amp; Collapse</title>
+    <meta name="description" content="A dimmed, peeking card stack springs open into a fanned spread on tap — each revealed card taking a fresh random tilt between -5° and 5° — then snaps back together. The front card always stays on top." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; }
+
+      /* Zero-size anchor: every card centers on this point, then transforms out. */
+      .stack {
+        position: relative;
+        width: 0; height: 0;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .card {
+        position: absolute;
+        left: 0; top: 0;
+        width: 360px; height: 480px;
+        margin-left: -180px; margin-top: -240px; /* center on the anchor point */
+        border-radius: 32px;
+        background: #000; /* black base so a dimmed image reads as darkened */
+        outline: 2px solid #FFFFFF54;
+        outline-offset: -2px;
+        overflow: clip;
+        box-shadow: #00000054 0px 0px 64px 4px;
+        transform-origin: 50% 50%;
+        will-change: transform;
+      }
+      .card .img {
+        position: absolute; inset: 0;
+        background-size: cover;
+        background-position: 50%;
+        will-change: opacity;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- DOM order is z-order (bottom → top): back, middle, FRONT on top. -->
+    <div class="stack" id="stack">
+      <div class="card"><div class="img" style="background-image:url(assets/007-CARD-STACK/laughing.png)"></div></div>
+      <div class="card"><div class="img" style="background-image:url(assets/007-CARD-STACK/neutral.png)"></div></div>
+      <div class="card"><div class="img" style="background-image:url(assets/007-CARD-STACK/thinking.png)"></div></div>
+    </div>
+
+    <script>
+      const stack = document.getElementById('stack');
+      const cards = gsap.utils.toArray('.card'); // [back, middle, front]
+      const imgs = cards.map((c) => c.querySelector('.img'));
+
+      // Collapsed: dimmed cards peeking to the right, front fully lit on top.
+      // (x = px offset from centre; scale + image-opacity step down behind.)
+      const COLLAPSED = [
+        { x: 80, scale: 0.7333, rot: 0, op: 0.33 }, // back  — laughing
+        { x: 24, scale: 0.8667, rot: 0, op: 0.66 }, // middle — neutral
+        { x: -32, scale: 1, rot: 0, op: 1 }, // front — thinking
+      ];
+      // Open: a full-size fan, 264px apart, each card a fresh random tilt.
+      const OPEN_X = [-264, 0, 264];
+      function openState() {
+        return OPEN_X.map((x) => ({ x, scale: 1, rot: gsap.utils.random(-5, 5), op: 1 }));
+      }
+
+      // Seed the collapsed pose.
+      cards.forEach((c, i) => {
+        gsap.set(c, { x: COLLAPSED[i].x, scale: COLLAPSED[i].scale, rotation: COLLAPSED[i].rot });
+        gsap.set(imgs[i], { opacity: COLLAPSED[i].op });
+      });
+
+      let open = false;
+      let busy = false;
+
+      function animate(states, opening) {
+        busy = true;
+        const tl = gsap.timeline({ onComplete: () => { busy = false; } });
+        cards.forEach((c, i) => {
+          const s = states[i];
+          // Open: deal from the top card down (front leads). Collapse: settle from
+          // the back up, so the front card lands on top last.
+          const at = opening ? (2 - i) * 0.07 : i * 0.06;
+          tl.to(c, {
+            x: s.x, scale: s.scale, rotation: s.rot,
+            duration: opening ? 0.78 : 0.56,
+            ease: 'power3.inOut',
+          }, at);
+          tl.to(imgs[i], {
+            opacity: s.op,
+            duration: opening ? 0.5 : 0.45,
+            ease: 'power2.out',
+          }, at);
+        });
+      }
+
+      function toggle() {
+        if (busy) return;
+        open = !open;
+        animate(open ? openState() : COLLAPSED, open);
+      }
+      stack.addEventListener('click', toggle);
+
+      // Settle the collapsed stack in on load.
+      window.addEventListener('load', () => {
+        gsap.from(cards, {
+          y: 28, opacity: 0, duration: 0.7, ease: 'power3.out', stagger: 0.06,
+        });
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document Review</title>
+    <meta name="description" content="The documents-in-review card. A purple scan line sweeps up and down the submitted document, so the wait reads as something actively happening rather than a static notice." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens — Figma "draft 2.0", "onboarding" (115:3469).
+         Every number below is read off that frame; the WhatsApp mark is
+         its own export, in MEDIA/038-DOCUMENT-REVIEW.
+         ============================================================ */
+      :root {
+        --scan:       #B592D9;
+        --well:       #EEEEEE;
+        --rule:       #D9D9D9;
+        --green-dark: #1A6900;
+        --green-soft: #98E180;
+        --wa-tint:    rgba(58, 170, 52, 0.1);
+        --content:    361px;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+      img { display: block; max-width: none; }
+      p { margin: 0; }
+
+      /* Bounded canvas for the Stage harness to centre/scale — no device
+         bezel, no status bar, no fill of its own, same as 033. */
+      .stage {
+        position: relative;
+        width: 393px;
+        height: 434px;
+        overflow: clip;
+        background: transparent;
+        font-family: "ABC Diatype", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-synthesis: none;
+        color: #000;
+        user-select: none;
+      }
+      .abs { position: absolute; }
+
+      .card {
+        position: absolute; left: 16px; top: 16px;
+        width: var(--content);
+        display: flex; flex-direction: column; gap: 16px; align-items: flex-start; justify-content: center;
+        padding: 16px; border-radius: 16px; background: #fff;
+      }
+
+      /* ---- Illustration ---- */
+      .well {
+        position: relative; width: 100%; height: 246px; flex-shrink: 0;
+        overflow: clip; border-radius: 12px; background: var(--well);
+      }
+      /* Drawn upright at its rotated size: the source is a 105×65 block with
+         an even 7px radius turned -90°, which is this exactly. */
+      .block-dark { left: -23px; top: 105px; width: 65px; height: 105px; border-radius: 7px; background: var(--green-dark); }
+      .block-soft { left: 260px; top: 123px; width: 105px; height: 65px; border-radius: 3px; background: var(--green-soft); }
+
+      .doc { left: 94px; top: 18px; width: 142px; height: 204px; overflow: clip; background: #fff; }
+      .doc-line { left: 21px; width: 99px; height: 2px; background: var(--rule); }
+      .doc-line:nth-child(1) { top: 32px; }
+      .doc-line:nth-child(2) { top: 43px; }
+      .doc-line:nth-child(3) { top: 54px; }
+      .doc-line:nth-child(4) { top: 65px; }
+      .doc-stamp { left: 21px; top: 159px; width: 24px; height: 24px; background: var(--rule); }
+
+      /* At rest where the design draws it; the scan moves it with y. */
+      .scan { left: 60px; top: 153px; width: 191px; height: 6px; background: var(--scan); }
+
+      /* ---- Copy ---- */
+      .copy { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; width: 100%; }
+      .copy-text { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+      .title { font-weight: 700; font-size: 16px; line-height: normal; }
+      .body  { font-weight: 400; font-size: 16px; line-height: normal; }
+
+      .wa {
+        display: flex; gap: 4px; align-items: center; justify-content: center;
+        padding: 8px 12px; border-radius: 40px; background: var(--wa-tint);
+      }
+      .wa-icon { position: relative; width: 16px; height: 16px; overflow: hidden; flex-shrink: 0; }
+      .wa-icon img { position: absolute; left: -45.36%; top: -45.36%; width: 190.72%; height: 190.72%; }
+      .wa p { font-weight: 400; font-size: 12px; line-height: normal; white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage" data-stage-target>
+      <div class="card">
+        <div class="well">
+          <div class="abs block-soft"></div>
+          <div class="abs block-dark"></div>
+          <div class="abs doc">
+            <div class="abs doc-line"></div>
+            <div class="abs doc-line"></div>
+            <div class="abs doc-line"></div>
+            <div class="abs doc-line"></div>
+            <div class="abs doc-stamp"></div>
+          </div>
+          <div class="abs scan" id="scan"></div>
+        </div>
+
+        <div class="copy">
+          <div class="copy-text">
+            <p class="title">We're reviewing your documents</p>
+            <p class="body">Once verification is complete you can start getting paid</p>
+          </div>
+          <div class="wa">
+            <div class="wa-icon"><img src="assets/038-DOCUMENT-REVIEW/whatsapp.png" alt="" /></div>
+            <p>Chat with us on Whatsapp</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ==================================================================
+         The scan. The purple line sweeps the document top to bottom and
+         back, edge to edge of the page: from the page's top (y 18) down
+         until its bottom edge meets the page's bottom (y 216 + 6 = 222).
+
+         Driven as one sine wave rather than two eased tweens, so it never
+         stops dead — it slows into each end and speeds through the middle,
+         like a real scanner head. The phase starts where the design draws
+         the line (y 153), so frame 1 is the Figma frame, and one PERIOD
+         later it is back there at the same speed: a PERIOD-long cut loops
+         with no seam.
+         ================================================================== */
+      const scan = document.getElementById('scan');
+      const REST = 153, TOP = 18, BOTTOM = 216;
+      const MID = (TOP + BOTTOM) / 2, AMP = (BOTTOM - TOP) / 2;
+      const PERIOD = 3;                       // one full down-and-up, seconds
+      const PHASE0 = Math.asin((REST - MID) / AMP);
+
+      function play() {
+        const wave = { p: 0 };
+        return gsap.to(wave, {
+          p: Math.PI * 2, duration: PERIOD, ease: 'none', repeat: -1,
+          onUpdate() { gsap.set(scan, { y: MID + AMP * Math.sin(PHASE0 + wave.p) - REST }); },
+        });
+      }
+
+      /* The recorder takes over GSAP's clock and calls this itself; opened
+         by hand it starts on load and runs forever. */
+      window.__recordSettle = play;
+      window.__recordHoldHint = PERIOD;
+      if (!window.__capture) play();
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

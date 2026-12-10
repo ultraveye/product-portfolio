@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Icon Change</title>
+    <meta name="description" content="Seven scalloped badges, one slot. Every second it squashes, turns a twelfth of a turn and springs back as the next icon — the twelve-point silhouette lands on itself at 30°, so the outline reads as one object while everything inside it changes." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens — Figma "draft 2.0", section "icon change" (85:2933).
+         The badges themselves are exported SVGs in MEDIA/034-ICON-CHANGE;
+         only the two with live glyphs ($ and %) are composed here.
+         ============================================================ */
+      :root {
+        --g1-400:        #132619;   /* color/g1/400 */
+        --off-white-400: #F2EFE5;   /* color/off-white/400 */
+        --badge:         192px;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* Bounded, transparent canvas for the Stage harness to centre/scale. */
+      .stage {
+        position: relative;
+        width: 393px;
+        height: 393px;
+        display: grid;
+        place-items: center;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-synthesis: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* ---- One badge, 192×192 — mirrors the Figma component exactly ---- */
+      .badge {
+        position: relative;
+        width: var(--badge);
+        height: var(--badge);
+        overflow: clip;
+      }
+      .badge > img.full { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      /* "Shape" is 192 with 1.81% inset; "Border" is 168 centred with 0.52% inset. */
+      .badge .shape  { position: absolute; inset: 1.81%; width: auto; height: auto; }
+      .badge .border { position: absolute; left: 12px; top: 12px; width: 168px; height: 168px; }
+      .badge .border img { position: absolute; inset: 0.52%; }
+      .badge .shape img,
+      .badge .border img { display: block; width: 100%; height: 100%; }
+      .badge .glyph {
+        position: absolute;
+        left: 50%; top: 50%;
+        width: 120px;
+        transform: translate(-50%, -50%);
+        margin: 0;
+        text-align: center;
+        font-weight: 700;
+        font-size: 85.636px;
+        line-height: 1.25;
+        letter-spacing: -1.7127px;
+        text-box-trim: trim-both;
+        text-box-edge: cap alphabetic;
+      }
+
+      /* ---- The big slot: layers stack, only the active one shows ---- */
+      .slot {
+        position: relative;
+        width: var(--badge);
+        height: var(--badge);
+        /* GSAP owns scale on this element — keep it out of CSS transitions. */
+      }
+      .slot .layer { position: absolute; inset: 0; visibility: hidden; }
+      .slot .layer.on { visibility: visible; }
+
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage" data-stage-target>
+      <div class="slot" id="slot"></div>
+    </div>
+
+    <script>
+      const M = 'assets/034-ICON-CHANGE/';
+
+      // Figma order 1 → 7. Single-file badges are exported whole; 2 and 5
+      // carry a live text glyph over Shape / (Pattern) / Border, as in Figma.
+      const ICONS = [
+        { name: 'Graduation', file: '1.svg' },
+        { name: 'Money',      shape: '2-shape.svg', border: '2-border.svg', glyph: '$', ink: 'var(--g1-400)' },
+        { name: 'Taco',       file: '3.svg' },
+        { name: 'Sparkle',    file: '4.svg' },
+        { name: 'Discount',   shape: '5-shape.svg', pattern: '5-pattern.svg', border: '5-border.svg', glyph: '%', ink: 'var(--off-white-400)' },
+        { name: 'Basketball', file: '6.svg' },
+        { name: 'Ripple',     file: '7.svg' },
+      ];
+
+      function badgeHTML(icon) {
+        if (icon.file) return `<div class="badge"><img class="full" src="${M + icon.file}" alt="" /></div>`;
+        return `<div class="badge">
+          <div class="shape"><img src="${M + icon.shape}" alt="" /></div>
+          ${icon.pattern ? `<img class="full" src="${M + icon.pattern}" alt="" />` : ''}
+          <div class="border"><img src="${M + icon.border}" alt="" /></div>
+          <p class="glyph" style="color:${icon.ink}">${icon.glyph}</p>
+        </div>`;
+      }
+
+      const slot = document.getElementById('slot');
+
+      const layers = ICONS.map((icon, i) => {
+        const el = document.createElement('div');
+        el.className = 'layer' + (i === 0 ? ' on' : '');
+        el.innerHTML = badgeHTML(icon);
+        slot.appendChild(el);
+        return el;
+      });
+
+      let current = 0;
+      let tl = null;
+
+      /* ---- The change ----
+         Outgoing turns +30° and fades; incoming arrives from -30°. A
+         twelve-point star is symmetric at 30°, so the silhouette lines up
+         at both ends and only the artwork inside appears to swap. The slot
+         itself squashes into the swap and springs out of it. */
+      function change(next) {
+        if (next === current) return;
+        if (tl) tl.progress(1);
+
+        const out = layers[current];
+        const inn = layers[next];
+        current = next;
+
+        tl = gsap.timeline({
+          onComplete() {
+            out.classList.remove('on');
+            gsap.set(out, { clearProps: 'opacity,rotation' });
+            tl = null;
+          },
+        });
+        inn.classList.add('on');
+        tl.set(inn, { zIndex: 2 }).set(out, { zIndex: 1 })
+          .fromTo(slot, { scaleX: 1, scaleY: 1 }, { scaleX: 0.86, scaleY: 0.86, duration: 0.16, ease: 'power2.in' }, 0)
+          .fromTo(out, { rotation: 0, opacity: 1 }, { rotation: 30, opacity: 0, duration: 0.32, ease: 'power2.inOut' }, 0)
+          .fromTo(inn, { rotation: -30, opacity: 0 }, { rotation: 0, opacity: 1, duration: 0.5, ease: 'back.out(1.6)' }, 0.06)
+          .to(slot, { scaleX: 1, scaleY: 1, duration: 0.7, ease: 'elastic.out(1, 0.45)' }, 0.16);
+      }
+
+      /* ---- Auto-cycle: next icon every INTERVAL seconds, forever. ---- */
+      const INTERVAL = 1.05;
+      function loop() {
+        change((current + 1) % ICONS.length);
+        gsap.delayedCall(INTERVAL, loop);
+      }
+
+      /* ---- Recording hook: one pass through all seven and back to the
+         first, so the last frame is the first. ~8.1s; Stage "Hold" wants ~8.5s. */
+      window.__recordHoldHint = 8.5;
+      window.__recordSettle = () => {
+        const t = gsap.timeline();
+        for (let i = 1; i <= ICONS.length; i++) {
+          t.call(() => change(i % ICONS.length), null, 0.6 + (i - 1) * INTERVAL);
+        }
+        return t;
+      };
+
+      if (!window.__capture) {
+        gsap.delayedCall(1.0, loop);
+      }
+    </script>
+
+    <!-- Shared stage harness: centres this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

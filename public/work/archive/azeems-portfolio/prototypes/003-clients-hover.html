@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Select Clients — Hover Reveal</title>
+    <meta name="description" content="Hover a client name — text snaps black and a 144×192 image scales up from the cursor with heavy blur/scale easing." />
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body {
+        background: #333;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      /* ---- Fixed artboard ---- */
+      .board {
+        position: relative;
+        width: 888px;
+        height: 1158px;
+        background: #ffffff;
+        overflow: hidden;
+        font-family: "Helvetica Now Display", "HelveticaNowDisplay-XBd", "Helvetica Neue", Arial, sans-serif;
+        font-synthesis: none;
+      }
+
+      .label {
+        position: absolute;
+        left: 32px;
+        bottom: 1065px;
+        color: #cbc9c6;
+        font-size: 64px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 95%;
+      }
+
+      .clients {
+        position: absolute;
+        left: 32px;
+        bottom: 32px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .client {
+        width: fit-content;
+        color: #cbc9c6;
+        font-size: 64px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 95%;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .client.active { color: #000; } /* instant — no transition */
+
+      /* ---- Floating reveal image (144×192) ---- */
+      .hover-img {
+        position: absolute;vv
+        top: 0;
+        left: 0;
+        width: 192px;
+        height: 256px;
+        background-color: #161616; /* solid placeholder until images are added */
+        background-size: cover;
+        background-position: center;
+        pointer-events: none;
+        transform-origin: center center;
+        will-change: transform, filter;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="board">
+      <div class="label">Select Clients</div>
+
+      <ul class="clients">
+        <li class="client" data-img="assets/003-CLIENTS/Al%20Furqan.png">Al Furqan Welfare</li>
+        <li class="client" data-img="assets/003-CLIENTS/Autocom.png">Autocom</li>
+        <li class="client" data-img="assets/003-CLIENTS/British%20Council.png">British Council</li>
+        <li class="client" data-img="assets/003-CLIENTS/Engro.png">Engro</li>
+        <li class="client" data-img="assets/003-CLIENTS/Generations.png">Generations School</li>
+        <li class="client" data-img="assets/003-CLIENTS/Goethe.png">Goethe Institut</li>
+        <li class="client" data-img="assets/003-CLIENTS/GreenO.png">GreenO</li>
+        <li class="client" data-img="assets/003-CLIENTS/Habib%20Insurance.png">Habib Insurance</li>
+        <li class="client" data-img="assets/003-CLIENTS/House%20of%20Habib.png">House of Habib</li>
+        <li class="client" data-img="assets/003-CLIENTS/Karachi%20High.png">Karachi High School</li>
+        <li class="client" data-img="assets/003-CLIENTS/Mocca.png">Mocca</li>
+        <li class="client" data-img="assets/003-CLIENTS/PG.png">P&amp;G</li>
+        <li class="client" data-img="assets/003-CLIENTS/Uniliver.png">Uniliver</li>
+      </ul>
+
+      <div class="hover-img" id="hoverImg"></div>
+    </div>
+
+    <script>
+      const board = document.querySelector('.board');
+      const items = [...document.querySelectorAll('.client')];
+      const img = document.getElementById('hoverImg');
+
+      const BLUR = 0; // px of blur in the hidden state
+
+      // Centred on the cursor, hidden (scaled to 0) to start. No opacity ever.
+      gsap.set(img, { xPercent: -50, yPercent: -50, scale: 0, filter: `blur(${BLUR}px)` });
+
+      const toBoard = (e) => {
+        const r = board.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      };
+
+      let shown = false;
+      let hideTimer = null;
+
+      // Reveal: scale up from the cursor with a heavy ease, blur resolving to 0.
+      function reveal(x, y) {
+        if (shown) return; // already up — just keep following / swapping
+        shown = true;
+        gsap.set(img, { x, y }); // appear at the cursor
+        gsap.to(img, { scale: 1, filter: 'blur(0px)', duration: 0.8, ease: 'expo.out', overwrite: 'auto' });
+      }
+      // Hide: scale back down, re-blurring.
+      function hide() {
+        shown = false;
+        gsap.to(img, { scale: 0, filter: `blur(${BLUR}px)`, duration: 0.8, ease: 'power3.inOut', overwrite: 'auto' });
+      }
+
+      // Track the cursor everywhere so the thumbnail keeps following as it scales
+      // away after you leave the text. overwrite:'auto' tweens only the position,
+      // never the scale/blur reveal/hide (and vice versa).
+      window.addEventListener('mousemove', (e) => {
+        const p = toBoard(e);
+        gsap.to(img, { x: p.x, y: p.y, duration: 0.5, ease: 'power3.out', overwrite: 'auto' });
+      });
+
+      // Each client's TEXT box is the activator. The thumbnail exits the instant
+      // the cursor leaves the text; a tiny delay lets you glide between names.
+      items.forEach((it) => {
+        it.addEventListener('mouseenter', (e) => {
+          clearTimeout(hideTimer);
+          items.forEach((x) => x.classList.remove('active'));
+          it.classList.add('active');
+          const src = it.dataset.img;
+          img.style.backgroundImage = src ? `url("${src}")` : 'none';
+          img.style.backgroundColor = src ? 'transparent' : '#161616';
+          const p = toBoard(e);
+          reveal(p.x, p.y);
+        });
+        it.addEventListener('mouseleave', () => {
+          it.classList.remove('active');
+          hideTimer = setTimeout(hide, 40);
+        });
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

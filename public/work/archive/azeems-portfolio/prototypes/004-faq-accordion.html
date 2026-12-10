@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Oversee FAQ — Accordion</title>
+    <meta name="description" content="Single-open FAQ accordion with heavy GSAP expo easing on expand/collapse and a plus→minus icon morph." />
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { font-synthesis: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* ---- Artboard ---- */
+      .frame {
+        width: 1080px;
+        height: 1350px;
+        border-radius: 0;
+        background: linear-gradient(180deg, #87B4D5 0%, #89BEE6 12.5%, #98C6E8 25%, #A9CCEA 37.5%, #B9D5ED 49.6%, #C1DBF4 62.5%, #CBE0F3 75%, #D3E4F6 87.5%, #E3EAF2 100%);
+        position: relative;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        font-family: "ABC Diatype", "ABCDiatype-Regular", system-ui, "Helvetica Neue", Arial, sans-serif;
+      }
+
+      .faq {
+        width: 696px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        align-items: stretch;
+      }
+
+      /* ---- Tile ---- */
+      .tile {
+        background: #ffffff;
+        border-radius: 16px;
+        padding: 32px;
+        overflow: hidden;
+      }
+
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        width: 100%;
+        min-height: 32px;
+        margin: 0;
+        padding: 0;
+        border: none;
+        background: none;
+        text-align: left;
+        cursor: pointer;
+        color: #210550;
+        font-family: inherit;
+      }
+      .q {
+        font-size: 32px;
+        line-height: 90%;
+        color: #210550;
+      }
+
+      .icon-wrap { flex: none; line-height: 0; }
+      .icon { display: block; width: 32px; height: 32px; }
+      .icon .stroke {
+        fill: none;
+        stroke: rgba(33, 5, 80, 0.66);
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* ---- Collapsible body ---- */
+      .panel { height: 0; overflow: hidden; }
+      .panel-inner { padding-top: 24px; }
+      .divider { height: 1px; width: 100%; background: rgba(33, 5, 80, 0.33); }
+      .answer {
+        margin-top: 24px;
+        color: #210550;
+        font-size: 24px;
+        line-height: 120%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame" data-stage-target>
+      <div class="faq" id="faq"></div>
+    </div>
+
+    <script>
+      const FAQ = [
+        {
+          q: 'What is Oversee?',
+          a: 'Oversee is one account for both sender and receiver. Send money home, receive payments from abroad, spend on a card that works in Pakistan, and hold balances in multiple currencies. All from one place.',
+        },
+        {
+          q: 'Is Oversee a bank?',
+          a: 'No. Oversee is a technology company. Funds, cards, and compliance are handled by licensed financial institutions in every market we operate in, each regulated and audited locally. Oversee is incorporated across the British Virgin Islands, Singapore, and the United States.',
+        },
+        {
+          q: 'Is my money safe?',
+          a: "Yes. Customer funds are never held by Oversee directly. They are processed via licensed financial institutions in each market we operate, and protected under the regulatory framework that applies to the currency it's held in.",
+        },
+        {
+          q: 'Is there a real person I can talk to?',
+          a: 'Always. A real person replies to you over WhatsApp. We treat support like part of the product. Not a phone tree at the end of it. No bots. No queues. No "your call is important to us" loops.',
+        },
+        {
+          q: 'How does the card work?',
+          a: "Tap, swipe, or insert anywhere Visa is accepted. We convert in the background at a rate you'd actually agree to. The card launches soon. Early access members get it first.",
+        },
+      ];
+
+      // Circle ring + horizontal bar are always shown; the vertical bar is what
+      // collapses (plus → minus).
+      const ICON = `
+        <svg class="icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path class="stroke" d="M22 12C22 17.523 17.523 22 12 22C6.477 22 2 17.523 2 12C2 6.477 6.477 2 12 2C17.523 2 22 6.477 22 12Z" />
+          <path class="stroke" d="M8 12H16" />
+          <path class="stroke bar-v" d="M12 8V16" />
+        </svg>`;
+
+      const faqEl = document.getElementById('faq');
+      const tiles = FAQ.map(({ q, a }) => {
+        const tile = document.createElement('div');
+        tile.className = 'tile';
+        tile.innerHTML = `
+          <button class="head" aria-expanded="false">
+            <span class="q">${q}</span>
+            <span class="icon-wrap">${ICON}</span>
+          </button>
+          <div class="panel">
+            <div class="panel-inner">
+              <div class="divider"></div>
+              <div class="answer">${a}</div>
+            </div>
+          </div>`;
+        faqEl.appendChild(tile);
+        return tile;
+      });
+
+      // Heavy easing for that satisfying, weighty motion.
+      const OPEN_EASE = 'expo.out';
+      const CLOSE_EASE = 'expo.inOut';
+
+      // Feather the clipping edge so the answer doesn't reveal/hide along a hard
+      // line as the panel height animates. The feather distance is animated down
+      // to 0 as the tile finishes opening, so the last line resolves softly to
+      // crisp instead of popping.
+      const featherGrad = (px) =>
+        `linear-gradient(to bottom, #000 0%, #000 calc(100% - ${px}px), rgba(0,0,0,0) 100%)`;
+      const FEATHER = featherGrad(36);
+
+      function open(tile) {
+        const head = tile.querySelector('.head');
+        const panel = tile.querySelector('.panel');
+        const inner = tile.querySelector('.panel-inner');
+        const svg = tile.querySelector('.icon');
+        const barV = tile.querySelector('.bar-v');
+        head.setAttribute('aria-expanded', 'true');
+
+        gsap.set(panel, { maskImage: FEATHER, webkitMaskImage: FEATHER, height: 'auto' });
+        const full = panel.offsetHeight;
+        gsap.fromTo(
+          panel,
+          { height: 0 },
+          { height: full, duration: 0.85, ease: OPEN_EASE, overwrite: 'auto',
+            onComplete: () => gsap.set(panel, { height: 'auto' }) }
+        );
+        // Resolve the feather (36px → 0) as it opens, then drop the mask entirely.
+        const fp = { px: 36 };
+        gsap.to(fp, {
+          px: 0,
+          duration: 0.85,
+          ease: 'power2.inOut',
+          overwrite: 'auto',
+          onUpdate: () => gsap.set(panel, { maskImage: featherGrad(fp.px), webkitMaskImage: featherGrad(fp.px) }),
+          onComplete: () => gsap.set(panel, { maskImage: 'none', webkitMaskImage: 'none' }),
+        });
+        gsap.fromTo(
+          inner,
+          { y: 14, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.8, ease: OPEN_EASE, overwrite: 'auto', delay: 0.08 }
+        );
+        gsap.to(barV, { scaleY: 0, duration: 0.6, ease: OPEN_EASE, svgOrigin: '12 12', overwrite: 'auto' });
+        gsap.to(svg, { rotate: 180, duration: 0.8, ease: 'back.out(2)', overwrite: 'auto' });
+      }
+
+      function close(tile) {
+        const head = tile.querySelector('.head');
+        const panel = tile.querySelector('.panel');
+        const inner = tile.querySelector('.panel-inner');
+        const svg = tile.querySelector('.icon');
+        const barV = tile.querySelector('.bar-v');
+        head.setAttribute('aria-expanded', 'false');
+
+        gsap.set(panel, { maskImage: FEATHER, webkitMaskImage: FEATHER, height: panel.offsetHeight });
+        // Fade the content out faster than the collapse so it's gone before the
+        // edge reaches it — no hard slice.
+        gsap.to(inner, { y: 10, opacity: 0, duration: 0.32, ease: 'power2.in', overwrite: 'auto' });
+        gsap.to(panel, { height: 0, duration: 0.6, ease: CLOSE_EASE, overwrite: 'auto' });
+        gsap.to(barV, { scaleY: 1, duration: 0.6, ease: CLOSE_EASE, svgOrigin: '12 12', overwrite: 'auto' });
+        gsap.to(svg, { rotate: 0, duration: 0.6, ease: CLOSE_EASE, overwrite: 'auto' });
+      }
+
+      // Single-open accordion: opening one collapses whichever was open.
+      let openTile = null;
+      tiles.forEach((tile) => {
+        tile.querySelector('.head').addEventListener('click', () => {
+          if (openTile === tile) {
+            close(tile);
+            openTile = null;
+            return;
+          }
+          if (openTile) close(openTile);
+          open(tile);
+          openTile = tile;
+        });
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

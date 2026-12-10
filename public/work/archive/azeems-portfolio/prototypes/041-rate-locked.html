@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rate Locked</title>
+    <meta name="description" content="The locked-rate widget, read like a flight tracker. The stopwatch ticks the lock down a second at a time on rolling digits, while the banknote travels the route from AED toward PKR like a plane along its flight path." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens — Figma "draft 2.0", "rate locked" (119:3688).
+         Every number below is read off that frame; the icons, flags and
+         route are its own exports, in MEDIA/041-RATE-LOCKED.
+         ============================================================ */
+      :root {
+        --purple:  #2A0053;
+        --green:   #249F58;
+        --muted-a: rgba(0, 0, 0, 0.5);
+        --chip:    rgba(213, 171, 255, 0.5);
+        --content: 361px;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+      img { display: block; max-width: none; }
+      p { margin: 0; }
+
+      /* Bounded canvas for the Stage harness to centre/scale — no device
+         bezel, no status bar, no fill of its own, same as 033/038. */
+      .stage {
+        position: relative;
+        width: 393px;
+        height: 190px;
+        overflow: clip;
+        background: transparent;
+        font-family: "ABC Diatype", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-synthesis: none;
+        color: #000;
+        user-select: none;
+      }
+
+      .card {
+        position: absolute; left: 16px; top: 16px;
+        width: var(--content);
+        display: flex; flex-direction: column; gap: 16px; align-items: flex-start;
+        padding: 12px; border-radius: 16px; background: #fff;
+      }
+      .row { display: flex; align-items: flex-start; justify-content: space-between; width: 100%; }
+
+      /* ---- Rate + send home ---- */
+      .rate { display: flex; gap: 2px; align-items: center; }
+      .rate p { font-weight: 500; font-size: 14px; line-height: 1; white-space: nowrap; }
+      .send { font-weight: 500; font-size: 12px; line-height: 1; color: var(--green); white-space: nowrap; }
+
+      /* ---- Amounts, with the route between them ---- */
+      .amounts { position: relative; align-items: flex-start; }
+      .side { display: flex; flex-direction: column; gap: 4px; }
+      .side--aed { align-items: flex-start; }
+      .side--pkr { align-items: flex-end; justify-content: flex-end; }
+      .figure { font-weight: 700; font-size: 32px; line-height: 1; color: var(--purple); white-space: nowrap; }
+      .cur { display: flex; gap: 4px; align-items: center; }
+      .cur p { font-weight: 500; font-size: 14px; line-height: 1; color: var(--muted-a); white-space: nowrap; }
+      .flag-ae { overflow: clip; border-radius: 2px; }
+      .flag-ae img { width: 22px; height: 16px; }
+      .flag-pk { width: 22.4px; height: 16px; }
+
+      /* The route is one export — banknote at 0–18, line at 24–86 — shown
+         twice, each copy cropped to one part, so the banknote can travel
+         the line without the artwork being redrawn. */
+      /* The route fills the space between the two amounts, with an even
+         gap to each, so it stays centred between them whatever their widths
+         (Figma pins it at left 125px, which only centres it in the design's
+         own font). Top 7px keeps the line on the figures' centre line. */
+      .route { position: relative; flex: 1 0 0; min-width: 0; align-self: flex-start;
+               margin: 7px 8px 0; height: 18px; }
+      /* The line is the export's 23.5–86.5 span (cap to cap), stretched to
+         the route's full width; the export is preserveAspectRatio="none", so
+         only its length changes, not the 1px stroke. It runs under the
+         banknote's starting spot too — the note is filled white, so the line
+         is hidden where the note sits and there behind it once it moves off,
+         keeping the line even between the two figures. */
+      .route-line { position: absolute; left: 0; right: 0; top: 0; height: 18px; overflow: clip; }
+      .route-line img { width: calc(100% * 86.5 / 63); height: 18px; margin-left: calc(-100% * 23.5 / 63); }
+      .route-note img { width: 86.5px; height: 18px; }
+      /* The travelling note: no box around it, so the line stays visible
+         either side the whole way, but the note itself is filled white so
+         the line doesn't show through it. The export is outline-only, so the
+         fill is a white shape behind it following the note's own outline
+         (corners at its path's points), sitting just inside the 1.5px
+         stroke so its edge never shows. */
+      .route-note { position: absolute; left: 0; top: 0; width: 18px; height: 18px; }
+      .route-note::before {
+        content: ''; position: absolute; inset: 0; background: #fff;
+        clip-path: polygon(1.8px 4.6px, 5.25px 5.1px, 12.75px 3.6px, 16.2px 4.1px,
+                           16.2px 13.4px, 12.75px 13px, 5.25px 14.4px, 1.8px 13.9px);
+      }
+      .route-note .crop { position: relative; width: 18px; height: 18px; overflow: clip; }
+
+      /* ---- Expiry + stopwatch ---- */
+      .expiry-row { align-items: center; }
+      .expiry { display: flex; flex-direction: column; gap: 4px; width: 209px; font-weight: 500; }
+      .expiry-main { font-size: 16px; line-height: 1; letter-spacing: -0.16px; }
+      .expiry-main b { font-weight: 700; }
+      .expiry-sub { font-size: 12px; line-height: 1; letter-spacing: -0.12px; color: var(--muted-a); white-space: nowrap; }
+
+      .stopwatch {
+        display: flex; gap: 4px; align-items: center; flex-shrink: 0;
+        padding: 4px 8px 4px 4px; border-radius: 90px; background: var(--chip);
+      }
+      .stopwatch-icon { display: flex; align-items: center; padding: 4px; border-radius: 90px; background: var(--purple); }
+      .stopwatch-icon img { width: 18px; height: 18px; }
+
+      /* The countdown: every character is its own window, so a digit that
+         changes rolls on its own and the rest hold still — the departure-
+         board read. Digits are tabular so nothing shifts as they change. */
+      .clock {
+        display: flex; font-weight: 700; font-size: 16px; line-height: 1; letter-spacing: -0.16px;
+        color: var(--purple); font-variant-numeric: tabular-nums; white-space: nowrap;
+      }
+      .slot { position: relative; display: inline-block; overflow: clip; height: 1em; }
+      .slot span { display: block; }
+      .slot span + span { position: absolute; left: 0; top: 0; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage" data-stage-target>
+      <div class="card">
+        <div class="row">
+          <div class="rate">
+            <img src="assets/041-RATE-LOCKED/lock-01.svg" alt="" />
+            <p>AED 1 = PKR 75.8</p>
+          </div>
+          <p class="send">Send home →</p>
+        </div>
+
+        <div class="row amounts">
+          <div class="side side--aed">
+            <p class="figure">7150.36</p>
+            <div class="cur">
+              <div class="flag-ae"><img src="assets/041-RATE-LOCKED/flag-ae.svg" alt="" /></div>
+              <p>AED</p>
+            </div>
+          </div>
+          <div class="route">
+            <div class="route-line"><img src="assets/041-RATE-LOCKED/route.svg" alt="" /></div>
+            <div class="route-note" id="note"><div class="crop"><img src="assets/041-RATE-LOCKED/route.svg" alt="" /></div></div>
+          </div>
+          <div class="side side--pkr">
+            <p class="figure">543,213</p>
+            <div class="cur">
+              <img class="flag-pk" src="assets/041-RATE-LOCKED/flag-pk.svg" alt="" />
+              <p>PKR</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="row expiry-row">
+          <div class="expiry">
+            <p class="expiry-main">Rate expires at <b>1:41 PM</b></p>
+            <p class="expiry-sub">A different amount may affect your rate.</p>
+          </div>
+          <div class="stopwatch">
+            <div class="stopwatch-icon"><img src="assets/041-RATE-LOCKED/clock-stopwatch.svg" alt="" /></div>
+            <div class="clock" id="clock"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ==================================================================
+         Flight tracker, for money.
+         - The stopwatch counts the lock down a second at a time. Only the
+           digits that change move: each rolls in its own window, the new
+           value dropping in from above as the old one falls away.
+         - The banknote travels the route from AED toward PKR across the
+           loop, the way a plane moves along its track.
+         - At the end of the loop the note lands, fades, and the clock rolls
+           back up to where it started, so the next pass opens on frame 1.
+         ================================================================== */
+      const START = 3 * 3600 + 59 * 60 + 21;   // 3:59:21, the design's value
+      const TICKS = 5;                         // seconds counted per loop
+      const TICK_AT = 1;                       // first tick
+      const LOOP = 6;
+
+      const clockEl = document.getElementById('clock');
+      const note = document.getElementById('note');
+
+      const fmt = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+      // Build one window per character of the clock.
+      const slots = [...fmt(START)].map((ch) => {
+        const slot = document.createElement('span');
+        slot.className = 'slot';
+        slot.innerHTML = `<span>${ch}</span>`;
+        clockEl.appendChild(slot);
+        return slot;
+      });
+
+      /* Roll every changed character to the new string. dir 1 counts down
+         (new digit drops in from above), -1 rolls back up for the reset. */
+      function show(seconds, dir = 1) {
+        [...fmt(seconds)].forEach((ch, i) => {
+          const slot = slots[i];
+          const cur = slot.firstElementChild;
+          if (cur.textContent === ch) return;
+          gsap.killTweensOf(slot.children);
+          [...slot.children].slice(1).forEach((el) => el.remove());
+          const next = document.createElement('span');
+          next.textContent = ch;
+          slot.appendChild(next);
+          gsap.fromTo(cur,  { yPercent: 0 },          { yPercent: 100 * dir, duration: 0.35, ease: 'power2.inOut' });
+          gsap.fromTo(next, { yPercent: -100 * dir }, { yPercent: 0, duration: 0.35, ease: 'power2.inOut',
+            onComplete() { cur.remove(); gsap.set(next, { clearProps: 'all' }); } });
+        });
+      }
+
+      function play() {
+        const tl = gsap.timeline({ repeat: -1 });
+
+        // The clock: one tick a second, then the roll back to the start.
+        for (let i = 1; i <= TICKS; i++) {
+          tl.call(() => show(START - i), null, TICK_AT + (i - 1));
+        }
+        tl.call(() => show(START, -1), null, 5.5);   // settled by 5.85, before the seam
+
+        // The note: steady progress along the route, a soft start like a
+        // takeoff, then it fades out at the end and is back at the start,
+        // faded in, before the loop closes.
+        tl.fromTo(note, { x: 0 }, { x: () => note.parentElement.offsetWidth - 18, duration: 5.3, ease: 'power1.in' }, 0.1)
+          .to(note, { opacity: 0, duration: 0.25, ease: 'power1.in' }, 5.4)
+          .set(note, { x: 0 }, 5.65)
+          .to(note, { opacity: 1, duration: 0.3, ease: 'power1.out' }, 5.7)
+          .set({}, {}, LOOP);
+        return tl;
+      }
+
+      window.__recordSettle = play;
+      window.__recordHoldHint = LOOP;
+      if (!window.__capture) play();
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

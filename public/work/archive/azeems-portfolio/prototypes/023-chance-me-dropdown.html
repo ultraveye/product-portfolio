@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chance Me Dropdown / Kollegio</title>
+    <meta name="description" content="022's Chance Me screen viewed in mobile Safari, with exactly one interaction on the page: tapping the college pill opens the school-picker sheet. No searching, no row selection. Opens itself shortly after load and stays open, the same Liquid Glass chrome as 013/021." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         DEVICE — mobile Safari shell, same recipe as 013/021 (see memory:
+         "Safari Liquid Glass chrome"). No status bar is drawn here on
+         purpose — the recorder/stage harness already has an OS toggle
+         (iOS/Android, off by default) for exactly that, so a prototype
+         doesn't need to bake its own. This file's only job is to leave the
+         right amount of clearance: the header sits at top:67 (47px status
+         band + the design's own 20px margin), so whatever the harness
+         draws there has room, without this file drawing anything itself.
+         The floating dock at the bottom DOES need real clearance below the
+         Reka bar — .cm-page stays exactly 811px (nothing inside it moves)
+         and the device grows by 50px of plain page background underneath
+         for the dock to float over, the same fix 013 used.
+         ========================================================================= */
+      .device {
+        width: 393px;
+        height: 861px;
+        border-radius: 48px;
+        overflow: clip;
+        position: relative;
+        background: #F9F7F2;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .device svg { display: block; overflow: visible; }
+
+      .cm-page { position: absolute; left: 0; top: 0; width: 393px; height: 811px; overflow: clip; background: #F9F7F2; }
+
+      /* ---- Liquid Glass Safari dock — floats in the +50px strip below the
+           Reka bar, never overlapping it. Same recipe as 013/021's sf-dock.
+           z-index 90: real Safari chrome always renders above in-page
+           content, including this screen's own full-bleed scrim/sheet
+           (60/70) — the dock must stay crisp when the picker is open, not
+           get dimmed along with everything else underneath it. ---- */
+      .sf-dock {
+        position: absolute; left: 0; right: 0; bottom: 12px; z-index: 90;
+        display: flex; align-items: center; gap: 10px; padding: 0 32px;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .sf-glass {
+        background: transparent;
+        -webkit-backdrop-filter: blur(18px) saturate(190%);
+        backdrop-filter: blur(18px) saturate(190%);
+        box-shadow:
+          inset 0 0.5px 0 #FFFFFFD9,
+          inset 0 -0.5px 0 #13261914,
+          inset 0 0 0 0.5px #1326191F,
+          0 6px 16px #13261914,
+          0 1px 3px #13261914;
+      }
+      .sf-round { flex-shrink: 0; width: 44px; height: 44px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+      .sf-cap { flex: 1 1 auto; min-width: 0; height: 40px; border-radius: 90px; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+      .sf-cap .host { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 16px; color: #1C1C1E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sf-cap svg { flex-shrink: 0; display: block; }
+
+      .cm-content { position: absolute; left: 0; top: 123px; width: 393px; padding: 0 16px; display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+
+      .cm-fade-bottom {
+        position: absolute; left: 0; bottom: 0; width: 393px; height: 130px; z-index: 30; pointer-events: none;
+        background: linear-gradient(0deg, #F9F7F2 0%, rgba(249, 247, 242, 0.75) 33%, rgba(249, 247, 242, 0) 100%);
+      }
+
+      /* =========================================================================
+         HEADER — the college pill is now the screen's one control: tap it to
+         open the school-picker sheet.
+         ========================================================================= */
+      .cm-header { position: absolute; left: 16px; top: 67px; width: 361px; height: 48px; display: flex; align-items: center; gap: 8px; z-index: 40; }
+      .cm-round-btn {
+        flex-shrink: 0; width: 48px; height: 48px; border-radius: 90px;
+        background: #FFFFFF; border: 1px solid #1326194D;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .cm-college {
+        flex: 1 1 auto; min-width: 0; height: 48px; display: flex; align-items: center; gap: 8px;
+        padding: 4px 12px 4px 8px; background: #FFFFFF; border: 1px solid #1326194D; border-radius: 90px;
+        cursor: pointer;
+      }
+      .cm-crest { flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; overflow: clip; }
+      .cm-crest img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .cm-crest.is-dark { background: #132619; }
+      .cm-crest.is-dark img { object-fit: contain; padding: 6px; box-sizing: border-box; }
+      .cm-college-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+      .cm-college-text .name { font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .cm-college-text .place { font-size: 14px; font-weight: 700; line-height: 120%; color: #1326194D; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .cm-college svg { flex-shrink: 0; color: #132619; }
+
+      /* =========================================================================
+         TABS
+         ========================================================================= */
+      .cm-tabs { display: flex; align-items: flex-end; border-bottom: 1px solid #1326194D; }
+      .cm-tab {
+        flex: 1 1 0; display: flex; align-items: center; justify-content: center;
+        padding: 12px 24px; font-size: 14px; font-weight: 700; line-height: 120%;
+        color: #1326194D; border-bottom: 2px solid transparent; margin-bottom: -1px;
+        background: none; border-left: none; border-right: none; border-top: none;
+        font-family: inherit;
+      }
+      .cm-tab.is-active { color: #132619; border-bottom-color: #132619; }
+
+      /* =========================================================================
+         GRAPH CARD — a static UC Irvine snapshot (same chanceFromGPA() shape
+         as 022, computed once on load). 023 isn't about this card; it's
+         about the college picker below, so nothing here ever repaints.
+         ========================================================================= */
+      .cm-card { background: #FFFFFF; border: 1px solid #1326194D; border-radius: 8px; }
+      .cm-graph { padding: 12px; display: flex; flex-direction: column; }
+      .cm-graph-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid #1326194D; }
+      .cm-graph-title { font-size: 20px; font-weight: 700; line-height: 100%; color: #132619; }
+      .cm-metric-pill { display: flex; align-items: center; gap: 4px; color: #227322; font-size: 24px; font-weight: 700; line-height: 100%; }
+      .cm-graph-sub { margin-top: 12px; font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; }
+
+      .cm-stat-row { margin-top: 16px; display: flex; align-items: flex-start; gap: 36px; }
+      .cm-stat .lbl { font-size: 12px; font-weight: 700; line-height: 120%; }
+      .cm-stat .val { display: block; margin-top: 2px; font-size: 40px; font-weight: 700; line-height: 95%; letter-spacing: -0.02em; }
+      .cm-stat.is-you .lbl { color: #132619; }
+      .cm-stat.is-you .val { color: #132619; }
+      .cm-stat.is-median .lbl, .cm-stat.is-median .val { color: #1326194D; }
+      .cm-stat.is-chance .lbl, .cm-stat.is-chance .val { color: #E54D00; transition: color 0.25s ease; }
+
+      .cm-chart-wrap { position: relative; margin-top: 20px; width: 100%; height: 150px; }
+      .cm-chart-toplabels { position: absolute; left: 0; top: 0; width: 100%; height: 14px; }
+      .cm-chart-toplabels span {
+        position: absolute; top: 0; transform: translateX(-50%);
+        font-size: 9px; font-weight: 700; letter-spacing: 0.02em; line-height: 140%;
+        text-transform: uppercase; color: #1326194D; white-space: nowrap;
+      }
+      .cm-chart-svg { position: absolute; left: 0; top: 18px; width: 100%; height: 110px; overflow: visible; }
+      .cm-chart-bottomlabels { position: absolute; left: 0; top: 134px; width: 100%; height: 14px; }
+      .cm-chart-bottomlabels span {
+        position: absolute; top: 0; transform: translateX(-50%);
+        font-size: 10px; font-weight: 700; letter-spacing: 0.05em; line-height: 140%;
+        text-transform: uppercase; color: #1326194D;
+      }
+      .cm-bubble {
+        position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 10px));
+        padding: 4px 8px; border-radius: 4px; background: #E54D00; --bc: #E54D00;
+        color: #FFFFFF; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; line-height: 140%;
+        text-transform: uppercase; white-space: nowrap; box-shadow: 0 6px 14px -4px #13261966;
+        transition: background 0.25s ease;
+      }
+      .cm-bubble::after {
+        content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+        border: 5px solid transparent; border-top-color: var(--bc);
+        transition: border-top-color 0.25s ease;
+      }
+
+      /* =========================================================================
+         SCENARIO CARD — no slider here: a plain, static readout (no drag
+         handlers are ever attached to the track/thumb below).
+         ========================================================================= */
+      .cm-scenario { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 12px; }
+      .cm-scenario-head { display: flex; align-items: center; justify-content: space-between; }
+      .cm-scenario-head .k { font-size: 16px; font-weight: 700; line-height: 110%; color: #1326194D; }
+      .cm-scenario-head .v { font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; }
+
+      .cm-track-wrap { position: relative; height: 24px; display: flex; align-items: center; }
+      .cm-track { position: relative; width: 100%; height: 4px; border-radius: 72px; background: rgba(119, 204, 91, 0.5); }
+      .cm-track-fill { position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 72px; background: #227322; }
+      .cm-thumb {
+        position: absolute; top: 50%; left: 0; width: 16px; height: 16px; margin-left: -8px;
+        transform: translateY(-50%); border-radius: 50%; background: #227322;
+        box-shadow: 0 0 0 3px #F9F7F2, 0 2px 6px #13261940;
+      }
+
+      .cm-scenario-minmax { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; line-height: 120%; color: #1326194D; }
+
+      /* =========================================================================
+         DIVIDER + INFO CARDS
+         ========================================================================= */
+      .cm-divider { height: 1px; background: #1326194D; margin: 4px 0; }
+
+      .cm-info { padding: 12px; display: flex; align-items: center; gap: 12px; }
+      .cm-info-icon { flex-shrink: 0; width: 40px; height: 40px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+      .cm-info-icon.is-green { background: rgba(119, 204, 91, 0.1); color: #227322; }
+      .cm-info-icon.is-orange { background: rgba(229, 77, 0, 0.1); color: #E54D00; }
+      .cm-info-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .cm-info-body .t { font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; }
+      .cm-info-body .s { min-height: 34px; font-size: 14px; font-weight: 700; line-height: 120%; color: #1326194D; transition: color 0.2s ease; }
+      .cm-info-actions { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+      .cm-small-btn {
+        flex-shrink: 0; padding: 8px 12px; border-radius: 8px; border: 1px solid #1326194D;
+        background: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 700; line-height: 120%;
+        color: #132619; white-space: nowrap;
+      }
+
+      /* =========================================================================
+         ASK REKA — plain opaque pill, matches 022's finding against the real
+         Figma node: no backdrop-filter, the softness is .cm-fade-bottom.
+         ========================================================================= */
+      .cm-reka { position: absolute; left: 16px; bottom: 20px; width: 361px; height: 47px; display: flex; align-items: center; gap: 8px; z-index: 40; }
+      .cm-reka-input {
+        flex: 1 1 auto; min-width: 0; height: 47px; display: flex; align-items: center; gap: 10px;
+        padding: 0 20px 0 8px; background: #FFFFFF; border: 1px solid #1326194D; border-radius: 90px;
+      }
+      .cm-reka-avatar {
+        flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: #E54D00;
+        display: flex; align-items: center; justify-content: center; color: #FFFFFF;
+      }
+      .cm-reka-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+      .cm-reka-copy .k { font-size: 10px; font-weight: 700; line-height: 100%; color: #1326194D; }
+      .cm-reka-copy .q { margin-top: 4px; font-size: 14px; font-weight: 700; line-height: 120%; color: #132619; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .cm-reka-mic {
+        flex-shrink: 0; width: 47px; height: 47px; border-radius: 90px; background: #FFFFFF;
+        border: 1px solid #1326194D; display: flex; align-items: center; justify-content: center;
+      }
+
+      /* =========================================================================
+         COLLEGE PICKER — scrim + card, checked against the real Figma node
+         (1:8783 "Blanket": rgba(0,0,0,.65) + 4px backdrop blur) and the
+         "College search" sheet (1:8784): a rounded-8 card floating with
+         margin on every side, not an edge-to-edge iOS sheet.
+         ========================================================================= */
+      /* border-radius matches .device exactly — backdrop-filter blur doesn't
+         reliably respect an ANCESTOR's overflow:clip rounding (it's a known
+         Chromium/WebKit seam at the 4 corners where the blur's rectangular
+         sampling meets the rounded clip); giving the scrim its own matching
+         radius fixes the blur cleanly rather than relying on .device to
+         clip a plain rectangle after the fact. */
+      .cd-scrim {
+        position: absolute; inset: 0; z-index: 60;
+        border-radius: 48px;
+        background: rgba(0, 0, 0, 0.65);
+        -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+        opacity: 0; visibility: hidden; cursor: pointer;
+      }
+      /* height:auto + a max-height cap, not a fixed top+bottom span — a fixed
+         span left empty space below the 8th row once the list stopped
+         growing. Anchoring from the bottom and sizing to content means the
+         sheet is only ever as tall as it needs to be. */
+      .cd-sheet {
+        position: absolute; left: 16px; right: 16px; bottom: 20px; z-index: 70;
+        max-height: calc(100% - 210px);
+        background: #FFFFFF; border-radius: 8px;
+        display: flex; flex-direction: column; align-items: center;
+        padding: 36px 16px 24px; gap: 24px;
+        opacity: 0; visibility: hidden;
+        box-shadow: 0 24px 60px -20px #13261966;
+      }
+      .cd-handle { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 64px; height: 4px; border-radius: 60px; background: #F2EFE5; }
+
+      .cd-sheet-head { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; flex-shrink: 0; }
+      .cd-sheet-head h2 { margin: 0; font-size: 24px; font-weight: 700; line-height: 100%; color: #132619; text-align: center; }
+      .cd-search {
+        width: 100%; height: 44px; display: flex; align-items: center; justify-content: space-between;
+        padding: 12px 16px; background: #FFFFFF; border: 1px solid #1326194D; border-radius: 8px;
+      }
+      /* readonly, not disabled — keeps the design's text color instead of a
+         greyed-out disabled look, since this is decorative, not broken. */
+      .cd-search input {
+        flex: 1 1 auto; min-width: 0; border: none; outline: none; background: none; padding: 0;
+        font-family: inherit; font-size: 16px; font-weight: 700; line-height: 110%; color: #132619;
+        cursor: default;
+      }
+      .cd-search input::placeholder { color: #1326194D; }
+      .cd-search svg { flex-shrink: 0; }
+
+      /* Figma's list isn't rows flush against a hairline divider — each "Menu
+         Item" has its own border-bottom AND the list wrapping them has its
+         own 12px gap on top of that, so rows get real breathing room. */
+      .cd-list { width: 100%; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; scrollbar-width: none; }
+      .cd-list::-webkit-scrollbar { display: none; width: 0; height: 0; }
+      .cd-row {
+        width: 100%; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 8px; border: none; border-bottom: 1px solid #1326194D;
+        font-family: inherit; text-align: left; border-radius: 4px;
+      }
+      .cd-row:last-child { border-bottom: none; }
+      .cd-row-left { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+      .cd-row-avatar { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; overflow: clip; display: flex; align-items: center; justify-content: center; }
+      .cd-row-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .cd-row-avatar.is-dark { background: #132619; }
+      .cd-row-avatar.is-dark img { object-fit: contain; padding: 4px; box-sizing: border-box; }
+      .cd-row-name { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 700; line-height: 120%; color: #132619; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .cd-row-tag { flex-shrink: 0; font-size: 12px; font-weight: 700; line-height: 120%; color: #1326194D; white-space: nowrap; }
+      .cd-row-tag.is-reach { display: flex; align-items: center; gap: 2px; color: #E54D00; letter-spacing: 0.05em; text-transform: uppercase; }
+    </style>
+  </head>
+  <body>
+    <div class="device" id="device">
+      <div class="cm-page">
+        <!-- ================= CONTENT ================= -->
+        <div class="cm-content">
+            <!-- ---- Tabs ---- -->
+            <div class="cm-tabs">
+              <button class="cm-tab is-active" type="button" data-tab="analytics">Analytics</button>
+              <button class="cm-tab" type="button" data-tab="summary">Summary</button>
+            </div>
+
+            <!-- ---- Graph card ---- -->
+            <div class="cm-card cm-graph" id="cmGraphCard">
+              <div class="cm-graph-head">
+                <div class="cm-graph-title">Chances based on</div>
+                <div class="cm-metric-pill">
+                  <span>GPA</span>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="#227322" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+              </div>
+
+              <div class="cm-graph-sub" id="cmSubhead">Your GPA is 0.60 below the admitted range</div>
+
+              <div class="cm-stat-row">
+                <div class="cm-stat is-you"><span class="lbl">Your GPA</span><span class="val" id="cmStatYou">3.2</span></div>
+                <div class="cm-stat is-median"><span class="lbl">Median GPA</span><span class="val" id="cmStatMedian">3.8</span></div>
+                <div class="cm-stat is-chance"><span class="lbl">Your chances</span><span class="val" id="cmStatChance">4%</span></div>
+              </div>
+
+              <div class="cm-chart-wrap" id="cmChartWrap">
+                <div class="cm-chart-toplabels">
+                  <span id="cmLabelThreshold">Threshold</span>
+                  <span id="cmLabelMedian">Median</span>
+                </div>
+                <svg class="cm-chart-svg" id="cmChartSvg" viewBox="0 0 337 110" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="cmGrad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#E54D00"/>
+                      <stop offset="48%" stop-color="#E54D00"/>
+                      <stop offset="64%" stop-color="#227322"/>
+                      <stop offset="100%" stop-color="#227322"/>
+                    </linearGradient>
+                  </defs>
+                  <g id="cmBaselineDots"></g>
+                  <line id="cmLineThreshold" y1="0" y2="110" stroke="#1326194D" stroke-width="1" stroke-dasharray="3 3"/>
+                  <line id="cmLineMedian" y1="0" y2="110" stroke="#1326194D" stroke-width="1" stroke-dasharray="3 3"/>
+                  <path id="cmPath" fill="none" stroke="url(#cmGrad)" stroke-width="2.5" stroke-linecap="round"/>
+                  <circle id="cmDot" r="7" fill="#E54D00" stroke="#FFFFFF" stroke-width="2.5"/>
+                </svg>
+                <div class="cm-chart-bottomlabels">
+                  <span id="cmAxisThreshold">3.5</span>
+                  <span id="cmAxisMedian">3.8</span>
+                </div>
+                <div class="cm-bubble" id="cmBubble">4%</div>
+              </div>
+            </div>
+
+            <!-- ---- Scenario card — static readout, no drag ---- -->
+            <div class="cm-card cm-scenario">
+              <div class="cm-scenario-head">
+                <span class="k">Your GPA</span>
+                <span class="v">3.2</span>
+              </div>
+              <div class="cm-track-wrap">
+                <div class="cm-track">
+                  <div class="cm-track-fill" id="cmTrackFill"></div>
+                </div>
+                <div class="cm-thumb" id="cmThumb"></div>
+              </div>
+              <div class="cm-scenario-minmax"><span>Min. 2.0</span><span>4.0</span></div>
+            </div>
+
+            <div class="cm-divider"></div>
+
+            <!-- ---- Info cards ---- -->
+            <div class="cm-card cm-info">
+              <div class="cm-info-icon is-green">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4 3 8.5 12 13 21 8.5 12 4Z" stroke="#227322" stroke-width="1.7" stroke-linejoin="round"/><path d="M21 8.5V14" stroke="#227322" stroke-width="1.7" stroke-linecap="round"/><path d="M6.5 10.3v5c0 1.7 2.6 3 5.5 3s5.5-1.3 5.5-3v-5" stroke="#227322" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="cm-info-body">
+                <span class="t">Academic breakdown</span>
+                <span class="s" id="cmAcademicSub">GPA and test scores below median admit</span>
+              </div>
+            </div>
+
+            <div class="cm-card cm-info">
+              <div class="cm-info-icon is-orange">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="6" width="20" height="12" rx="2" stroke="#E54D00" stroke-width="2"/><circle cx="12" cy="12" r="3" stroke="#E54D00" stroke-width="2"/><path d="M5 9v.01M19 15v.01" stroke="#E54D00" stroke-width="2" stroke-linecap="round"/></svg>
+              </div>
+              <div class="cm-info-body">
+                <span class="t">Your cost to attend</span>
+                <span class="s" id="cmCostSub">$18,400 gap after estimated aid</span>
+              </div>
+              <div class="cm-info-actions"><button class="cm-small-btn" type="button">Browse scholarships</button></div>
+            </div>
+        </div>
+
+        <!-- ================= PINNED CHROME ================= -->
+        <div class="cm-fade-bottom"></div>
+
+        <div class="cm-header">
+          <div class="cm-round-btn" id="cmBack">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 12H5M12 19l-7-7 7-7" stroke="#1326194D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="cm-college" id="cmCollege">
+            <div class="cm-crest" id="cmCrest">
+              <img id="cmCrestImg" src="assets/023-CHANCE-ME-DROPDOWN/uc-irvine.png" alt="" />
+            </div>
+            <div class="cm-college-text">
+              <span class="name" id="cmHeaderName">UC Irvine</span>
+              <span class="place" id="cmHeaderPlace">Irvine, CA</span>
+            </div>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="cm-round-btn" id="cmHeart">
+            <svg width="20" height="20" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#227322" d="M12 21s-6.7-4.35-9.33-8.36C.9 9.94 1.62 6.4 4.6 5.01c2.29-1.07 4.73-.2 6.15 1.64.17.22.49.22.66 0 1.42-1.84 3.86-2.71 6.15-1.64 2.98 1.39 3.7 4.93 1.93 7.63C18.7 16.65 12 21 12 21Z"/></svg>
+          </div>
+        </div>
+
+        <div class="cm-reka">
+          <div class="cm-reka-input">
+            <div class="cm-reka-avatar">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2.5l2.9 5.88 6.5.95-4.7 4.58 1.11 6.47L12 17.32 6.19 20.38 7.3 13.91 2.6 9.33l6.5-.95z" fill="#FFFFFF"/></svg>
+            </div>
+            <div class="cm-reka-copy">
+              <span class="k">Ask Reka&hellip;</span>
+              <span class="q" id="cmRekaQ">A 3.2 GPA isn&rsquo;t the whole story at UCI CS</span>
+            </div>
+          </div>
+          <div class="cm-reka-mic">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="9" y="2" width="6" height="12" rx="3" stroke="#132619" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6" stroke="#132619" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+
+        <!-- ================= COLLEGE PICKER — the sheet stays anchored to
+             .cm-page (its bottom:20 reads off .cm-page's own bottom edge,
+             the same spot as before); only the scrim moves out. ================= -->
+        <div class="cd-sheet" id="cdSheet">
+          <div class="cd-handle"></div>
+          <div class="cd-sheet-head">
+            <h2>Check your chances at another school</h2>
+            <div class="cd-search">
+              <input id="cdSearchInput" type="text" placeholder="Search all colleges..." autocomplete="off" readonly />
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21 21l-3.5-3.5M20 11.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Z" stroke="#1326194D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+          <div class="cd-list" id="cdList"></div>
+        </div>
+      </div>
+
+      <!-- ================= SCRIM — a direct child of .device, not .cm-page,
+           so it covers the FULL screen (all 861px, including the Safari
+           dock's own 50px strip) rather than stopping at .cm-page's 811px
+           edge. The dock's higher z-index (90 vs. this scrim's 60) is what
+           keeps it visible and crisp on top of that full-screen blur. ================= -->
+      <div class="cd-scrim" id="cdScrim"></div>
+
+      <!-- ================= SAFARI DOCK — floats over the device's own
+           background in the 50px strip below .cm-page, clear of the Reka
+           bar (same fix as 013/021). ================= -->
+      <div class="sf-dock">
+        <div class="sf-round sf-glass">
+          <svg width="12" height="21" viewBox="0 0 12 21" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 1.5 2 10.5l8 9" stroke="#1C1C1E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="sf-cap sf-glass">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2.2" y="3.6" width="15.6" height="10.4" rx="2.4" stroke="#1C1C1E" stroke-width="1.5"/><path d="M5.6 17.4h4.2" stroke="#1C1C1E" stroke-width="1.5" stroke-linecap="round"/><path d="M5.4 7h6.4M5.4 10.4h4.2" stroke="#1C1C1E" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <div class="host">kollegio.com</div>
+          <svg width="19" height="19" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6" stroke="#1C1C1E" stroke-width="1.7" stroke-linecap="round"/><path d="M16.6 2.4v3.6h-3.6" stroke="#1C1C1E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="sf-round sf-glass">
+          <svg width="20" height="6" viewBox="0 0 20 6" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="2.1" fill="#1C1C1E"/><circle cx="10" cy="3" r="2.1" fill="#1C1C1E"/><circle cx="17" cy="3" r="2.1" fill="#1C1C1E"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ==========================================================================
+         THE MODEL — same chanceFromGPA() shape as 022, but drawn exactly once
+         for UC Irvine (median 3.8 -> 4% at a 3.2, same as the source design)
+         and never touched again. 023 isn't about the graph — it's about the
+         picker below, so the main screen is a static, correct snapshot.
+         ========================================================================== */
+      const GPA = 3.2, MEDIAN = 3.8, THRESHOLD = 3.5;
+      const GPA_MIN = 2.0, GPA_MAX = 4.0;
+      const STEEPNESS = 5.297;
+      const CHANCE_HEADROOM = 85;
+
+      function chanceFromGPA(gpa) {
+        return 100 / (1 + Math.exp(-STEEPNESS * (gpa - MEDIAN)));
+      }
+
+      const CHART_W = 337, CHART_H = 110;
+      function gpaToX(gpa) { return (gpa - GPA_MIN) / (GPA_MAX - GPA_MIN) * CHART_W; }
+      function chanceToY(pct) { return CHART_H - Math.min(1, pct / CHANCE_HEADROOM) * CHART_H; }
+
+      const ORANGE = '#E54D00', GREEN = '#227322';
+      const MEDIA = 'assets/023-CHANCE-ME-DROPDOWN/';
+
+      const path = document.getElementById('cmPath');
+      const dot = document.getElementById('cmDot');
+      const bubble = document.getElementById('cmBubble');
+      const chartWrap = document.getElementById('cmChartWrap');
+      const lineThreshold = document.getElementById('cmLineThreshold');
+      const lineMedian = document.getElementById('cmLineMedian');
+      const labelThreshold = document.getElementById('cmLabelThreshold');
+      const labelMedian = document.getElementById('cmLabelMedian');
+      const axisThreshold = document.getElementById('cmAxisThreshold');
+      const axisMedian = document.getElementById('cmAxisMedian');
+      const baselineDots = document.getElementById('cmBaselineDots');
+      const trackFill = document.getElementById('cmTrackFill');
+      const thumb = document.getElementById('cmThumb');
+
+      (function paintStaticGraph() {
+        let dotsHtml = '';
+        for (let i = 0; i <= 16; i++) {
+          const x = (i / 16) * CHART_W;
+          dotsHtml += '<circle cx="' + x.toFixed(1) + '" cy="' + (CHART_H - 2) + '" r="2" fill="#1326191F"/>';
+        }
+        baselineDots.innerHTML = dotsHtml;
+
+        const thresholdX = gpaToX(THRESHOLD);
+        const medianX = gpaToX(MEDIAN);
+        lineThreshold.setAttribute('x1', thresholdX); lineThreshold.setAttribute('x2', thresholdX);
+        lineMedian.setAttribute('x1', medianX); lineMedian.setAttribute('x2', medianX);
+        labelThreshold.style.left = thresholdX + 'px';
+        labelMedian.style.left = medianX + 'px';
+        axisThreshold.style.left = thresholdX + 'px'; axisThreshold.textContent = THRESHOLD.toFixed(1);
+        axisMedian.style.left = medianX + 'px'; axisMedian.textContent = MEDIAN.toFixed(1);
+
+        let pathD = '';
+        const SAMPLES = 48;
+        for (let i = 0; i <= SAMPLES; i++) {
+          const gpa = GPA_MIN + (GPA_MAX - GPA_MIN) * (i / SAMPLES);
+          const x = gpaToX(gpa);
+          const y = chanceToY(chanceFromGPA(gpa));
+          pathD += (i === 0 ? 'M' : 'L') + x.toFixed(2) + ' ' + y.toFixed(2) + ' ';
+        }
+        path.setAttribute('d', pathD.trim());
+
+        const pct = chanceFromGPA(GPA);
+        const pctRounded = Math.max(0, Math.round(pct));
+        const color = GPA >= THRESHOLD ? GREEN : ORANGE;
+        const x = gpaToX(GPA);
+        const y = chanceToY(pct);
+        dot.setAttribute('cx', x);
+        dot.setAttribute('cy', y);
+        dot.setAttribute('fill', color);
+
+        const chartW = chartWrap.clientWidth || CHART_W;
+        const scaleX = chartW / CHART_W;
+        bubble.style.left = (x * scaleX) + 'px';
+        bubble.style.top = (18 + y) + 'px';
+        bubble.style.background = color;
+        bubble.style.setProperty('--bc', color);
+        bubble.textContent = pctRounded + '%';
+
+        const gpaT = (GPA - GPA_MIN) / (GPA_MAX - GPA_MIN);
+        trackFill.style.width = (gpaT * 100) + '%';
+        thumb.style.left = (gpaT * 100) + '%';
+      })();
+
+      /* ==========================================================================
+         SCHOOLS — list content only. Nothing here ever touches the main
+         screen; picking a row is purely a picker gesture (press, sheet
+         closes), the same as tapping any other menu and dismissing it.
+         ========================================================================== */
+      const SCHOOLS = [
+        { id: 'yale',     name: 'Yale University',                 crest: 'yale.png',             tag: 'reach' },
+        { id: 'brown',    name: 'Brown University',                crest: 'brown.png' },
+        { id: 'harvard',  name: 'Harvard University',               crest: 'harvard.png' },
+        { id: 'utah',     name: 'Utah State University',            crest: 'utah-state-icon.png' },
+        { id: 'sjsu',     name: 'San Jose State University',        crest: 'san-jose-state.png' },
+        { id: 'humboldt', name: 'Calpoly Humboldt',                 crest: 'calpoly-humboldt.png' },
+        { id: 'paul',     name: 'Paul Smith’s College',             crest: 'paul-smiths-icon.png', dark: true },
+        { id: 'indiana',  name: 'Indiana University - Bloomington', crest: 'indiana.png' },
+      ];
+
+      const collegePill = document.getElementById('cmCollege');
+      const scrim = document.getElementById('cdScrim');
+      const sheet = document.getElementById('cdSheet');
+      const listEl = document.getElementById('cdList');
+
+      /* ---- List: rendered once, purely for display. No click handlers, no
+           filtering — the search box and the rows are both inert; the only
+           thing this page responds to is the college pill opening/closing
+           the sheet itself. ---- */
+      function rowHTML(school) {
+        const tag = school.tag === 'reach'
+          ? '<span class="cd-row-tag is-reach"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8.00311 8.63248L9.06161 7.06247M9.06161 7.06247L9.18711 6.87747C9.26792 6.75501 9.38016 6.65652 9.51208 6.59231C9.64401 6.52811 9.79076 6.50054 9.93699 6.5125C10.0832 6.52446 10.2236 6.57551 10.3433 6.6603C10.463 6.74509 10.5578 6.86051 10.6176 6.99447L11.9156 9.76499C12.1836 10.336 11.7806 11 11.1671 11H3.8331C3.2211 11 2.8181 10.34 3.0826 9.76899L5.9866 3.48894C6.05143 3.34221 6.15784 3.21769 6.29268 3.1308C6.42753 3.0439 6.58488 2.99844 6.74529 3.00004C6.9057 3.00164 7.06212 3.05022 7.19521 3.13978C7.3283 3.22934 7.43221 3.35595 7.4941 3.50394L9.06161 7.06247Z" stroke="#E54D00" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Reach</span></span>'
+          : '<span class="cd-row-tag">Not yet assessed</span>';
+        return (
+          '<div class="cd-row">' +
+            '<span class="cd-row-left">' +
+              '<span class="cd-row-avatar' + (school.dark ? ' is-dark' : '') + '"><img src="' + MEDIA + school.crest + '" alt="" /></span>' +
+              '<span class="cd-row-name">' + school.name + '</span>' +
+            '</span>' +
+            tag +
+          '</div>'
+        );
+      }
+      listEl.innerHTML = SCHOOLS.map(rowHTML).join('');
+
+      /* ==========================================================================
+         SHEET open/close — the one interaction on this page. Same timeline
+         recipe as 013's algorithm sheet (scrim + sheet, power3.out in /
+         power2.in out).
+         ========================================================================== */
+      let sheetOpen = false;
+
+      function openSheet() {
+        if (sheetOpen) return;
+        sheetOpen = true;
+        gsap.set([scrim, sheet], { visibility: 'visible' });
+        return gsap.timeline()
+          .to(scrim, { opacity: 1, duration: 0.42, ease: 'power2.out' }, 0)
+          .fromTo(sheet, { y: 46, opacity: 0 }, { y: 0, opacity: 1, duration: 0.56, ease: 'power3.out' }, 0.06);
+      }
+      function closeSheet() {
+        if (!sheetOpen) return;
+        sheetOpen = false;
+        return gsap.timeline({ onComplete: () => { gsap.set([scrim, sheet], { visibility: 'hidden' }); } })
+          .to(sheet, { y: 34, opacity: 0, duration: 0.34, ease: 'power2.in' }, 0)
+          .to(scrim, { opacity: 0, duration: 0.4, ease: 'power2.in' }, 0.06);
+      }
+
+      collegePill.addEventListener('click', () => { sheetOpen ? closeSheet() : openSheet(); });
+      scrim.addEventListener('click', closeSheet);
+
+      /* ==========================================================================
+         The sheet opens once, on load, and just stays open — no auto-close,
+         no loop. It holds there until the page is refreshed (or someone
+         taps the pill / scrim, which still works normally).
+         ========================================================================== */
+      window.__demoChanceMeDropdown = { openSheet, closeSheet };
+      window.__recordSettle = function () {
+        sheetOpen = false;
+        gsap.set([scrim, sheet], { visibility: 'hidden', opacity: 0 });
+      };
+
+      window.addEventListener('load', () => {
+        if (!window.__capture) gsap.delayedCall(0.6, openSheet);
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

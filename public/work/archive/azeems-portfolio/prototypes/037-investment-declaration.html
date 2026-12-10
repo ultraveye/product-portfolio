@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Investment Declaration</title>
+    <meta name="description" content="The Oversee investment home: a dollar-bill rose being watered under a tilted Total invested card, over the day's best performers." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens — Figma "draft 2.0", "Investment account -
+         Declaration" (114:3076). Every number below is read off that
+         frame; images and icons are its own exports, in
+         MEDIA/037-INVESTMENT-DECLARATION.
+         ============================================================ */
+      :root {
+        --purple:     #2A0053;
+        --lilac:      #D5ABFF;
+        --green-dark: #33A035;
+        --ink:        #1E1E1E;
+        --muted-a:    rgba(0, 0, 0, 0.5);
+        --ticker:     #A29BA8;
+        --content:    361px;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+      img { display: block; max-width: none; }
+      p { margin: 0; }
+
+      .frame {
+        position: relative;
+        width: 393px;
+        height: 852px;
+        border-radius: 48px;
+        overflow: clip;
+        background-image: linear-gradient(180deg,
+          rgb(88, 154, 210) 0%,
+          rgb(117, 182, 239) 20%,
+          rgb(134, 198, 254) 40%,
+          rgb(145, 204, 255) 60%,
+          rgb(162, 211, 255) 80%,
+          rgb(194, 226, 255) 87.5%);
+        font-family: "ABC Diatype", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-synthesis: none;
+        color: #000;
+        user-select: none;
+      }
+      .abs { position: absolute; }
+
+      /* ---- Illustration: watering can, trend line, grid, rose ---- */
+      /* The two photos are rotated inside an unrotated bounding box, the
+         same way Figma nests them, so left/top stay the frame's numbers. */
+      .rot-box { display: flex; align-items: center; justify-content: center; }
+      .crop { position: relative; overflow: hidden; }
+      .crop > img { position: absolute; }
+
+      .can     { left: 120.98px; top: -68.33px; width: 437.638px; height: 368.676px; }
+      .can .rot { transform: rotate(8.73deg); }
+      .can .crop { width: 394.818px; height: 312.4px; }
+      .can img { left: 0; top: -26.38%; width: 100%; height: 126.38%; }
+
+      .trend   { left: 0; top: 186px; width: 400.5px; height: 192px; }
+      .trend img { position: absolute; inset: -1.04% -0.5%; width: auto; height: auto; }
+
+      .grid    { left: -15.09px; top: 165px; width: 423.682px; height: 224px; }
+
+      .rose    { left: -99.3px; top: 134px; width: 375.774px; height: 335.998px; }
+      .rose .rot { transform: rotate(-26.9deg); }
+      .rose .crop { width: 310.016px; height: 219.481px; }
+      .rose img { left: -50.17%; top: 0; width: 150.17%; height: 141.43%; }
+
+      /* ---- Total invested card, tilted 6° ---- */
+      .stock-wrap {
+        left: calc(50% - 0.26px); top: 130px;
+        width: 343.776px; height: 126.618px;
+        transform: translateX(-50%);
+      }
+      .stock-wrap .rot { transform: rotate(6deg); }
+      .stock {
+        position: relative;
+        display: flex; align-items: flex-start; justify-content: space-between;
+        width: 336px; height: 92px; padding: 16px;
+        background: #fff; border-radius: 16.513px;
+      }
+      .stock-text { display: flex; flex-direction: column; gap: 8px; flex: 1 0 0; min-width: 1px; }
+      .stock-label { font-weight: 500; font-size: 16px; line-height: 20px; color: var(--muted-a); white-space: nowrap; }
+      .stock-row { display: flex; gap: 4px; align-items: flex-end; }
+      .stock-amount { font-weight: 700; font-size: 36px; line-height: 0.9; color: var(--ink); white-space: nowrap; }
+      .stock-delta { display: flex; gap: 4px; align-items: center; }
+      .stock-delta p { font-weight: 700; font-size: 14px; color: var(--green-dark); white-space: nowrap; }
+      .stock-pct { display: flex; align-items: center; }
+
+      /* Holdings cluster — four overlapping chips, positioned as drawn. */
+      .holdings { position: relative; width: 58.5px; height: 60px; flex-shrink: 0; }
+      .chip { position: absolute; display: flex; align-items: center; justify-content: center; }
+      .chip--coke  { left: 6.5px; top: 37px; width: 20px; height: 20px; border-radius: 93.854px; background: var(--lilac); }
+      .chip--coke img { width: 20px; height: 20px; border-radius: 37.5px; object-fit: cover; }
+      .chip--google { left: 34.59px; top: 7.22px; width: 19.003px; padding: 3.801px; border-radius: 85.511px; background: #fff; border: 0.5px solid rgba(0,0,0,0.1); }
+      .chip--google .crop { width: 10.764px; height: 12px; }
+      .chip--apple { left: 0.15px; top: 1.28px; width: 32.067px; height: 32.067px; padding: 4.008px; border-radius: 90.188px; background: #000; }
+      .chip--apple img { width: 20.017px; height: 20px; object-fit: cover; }
+      .chip--more { left: 29.84px; top: 28.6px; width: 28.504px; height: 28.504px; padding: 3.563px; border-radius: 80.167px; background: rgba(0,0,0,0.1); }
+      .chip--more p { font-weight: 500; font-size: 14px; line-height: 10.689px; color: var(--muted-a); white-space: nowrap; }
+
+      /* The Google mark is the same export at both sizes, cropped the same way. */
+      .g-crop img { left: -33.78%; top: -0.1%; width: 167.57%; height: 100.2%; }
+
+      .back {
+        left: 16px; top: 78px; padding: 8px;
+        display: flex; align-items: center;
+        border-radius: 90px; background: rgba(255,255,255,0.1);
+      }
+
+      /* ---- Best of today ---- */
+      .list {
+        left: 16px; top: 424px; width: var(--content);
+        display: flex; flex-direction: column; align-items: center; gap: 12px;
+        padding: 16px; border-radius: 16px; background: #fff;
+      }
+      .list-title { align-self: stretch; font-weight: 500; font-size: 20px; line-height: 1; letter-spacing: -0.2px; white-space: nowrap; }
+      .row {
+        display: flex; align-items: center; justify-content: space-between;
+        width: 100%; height: 62px; padding: 12px 0; border-radius: 8px;
+      }
+      .row-left { display: flex; gap: 12px; align-items: center; }
+      .logo {
+        display: flex; align-items: center; justify-content: center;
+        height: 48px; padding: 8px 12px;
+        border: 1px solid rgba(0,0,0,0.05); border-radius: 32px;
+      }
+      .logo .crop, .logo > img { flex-shrink: 0; }
+      .logo--google .crop { width: 24px; height: 26.757px; }
+      .logo--tesla img { width: 24.073px; height: 24px; object-fit: cover; }
+      .logo--amazon .crop { width: 24px; height: 24px; }
+      .logo--amazon img { left: -50%; top: 0; width: 200%; height: 100%; }
+      .logo--meta img { width: 24px; height: 15.944px; object-fit: cover; }
+      .names { display: flex; flex-direction: column; gap: 6px; justify-content: center; line-height: 1; white-space: nowrap; }
+      .name { width: 152px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; font-size: 20px; letter-spacing: -0.2px; }
+      .ticker { font-weight: 400; font-size: 16px; letter-spacing: -0.16px; color: var(--ticker); }
+      .row-right { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+      .price { font-weight: 500; font-size: 20px; line-height: 1; letter-spacing: -0.2px; white-space: nowrap; }
+      .change { display: flex; gap: 4px; align-items: center; }
+      .change p { font-weight: 500; font-size: 16px; line-height: 1; letter-spacing: -0.16px; color: var(--green-dark); white-space: nowrap; }
+      .divider { position: relative; width: 329px; height: 0; flex-shrink: 0; }
+      .divider img { position: absolute; inset: -0.5px -0.15%; width: auto; height: auto; }
+
+      /* ---- Bottom nav + FAB ---- */
+      .fab {
+        left: 313px; top: 752px; width: 64px; height: 64px;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 64px; background: var(--purple);
+        box-shadow: 0 6px 8px 1.333px rgba(0,0,0,0.1);
+        overflow: clip;
+      }
+      .menu {
+        left: 16px; top: 752px;
+        display: flex; gap: 4px; align-items: center;
+        padding: 8px; border-radius: 90px; background: #fff;
+        box-shadow: 0 6px 12px 4px rgba(0,0,0,0.05);
+        overflow: clip;
+      }
+      .tab {
+        display: flex; align-items: center; justify-content: center;
+        width: 64px; height: 48px; padding: 12px; border-radius: 90px;
+      }
+      .tab--home, .tab--active { filter: drop-shadow(0 4px 4px rgba(0,0,0,0.05)); }
+      .tab--active { background: rgba(213,171,255,0.25); }
+
+      /* ---- Status bar (the frame draws its own) ---- */
+      .status { left: 0; top: 0; width: 393px; height: 60px; overflow: clip; z-index: 6; }
+      .island { left: 133px; top: 12px; width: 126px; height: 36px; border-radius: 100px; background: #000; }
+      .time   { left: 49px; top: 23px; }
+      .sig    { width: 4px; border-radius: 1.5px; background: #000; }
+      .sig-1  { left: 280px; top: 32px; height: 5px; }
+      .sig-2  { left: 286px; top: 30px; height: 7px; }
+      .sig-3  { left: 292px; top: 27px; height: 10px; }
+      .sig-4  { left: 298px; top: 24px; height: 13px; }
+      .wifi   { left: 307px; top: 23px; }
+      .battery { left: 333px; top: 24px; }
+
+      .home-indicator { left: calc(50% + 0.5px); bottom: 8px; width: 134px; height: 5px; border-radius: 100px; background: #fff; transform: translateX(-50%); z-index: 7; }
+    </style>
+  </head>
+  <body>
+    <div class="frame" id="frame" data-own-status-bar>
+      <!-- Illustration, back to front in the Figma layer order -->
+      <div class="abs rot-box can">
+        <div class="rot"><div class="crop"><img src="assets/037-INVESTMENT-DECLARATION/watering-can.png" alt="" /></div></div>
+      </div>
+      <div class="abs trend"><img src="assets/037-INVESTMENT-DECLARATION/trend-line.svg" alt="" /></div>
+      <div class="abs home-indicator"></div>
+      <img class="abs grid" src="assets/037-INVESTMENT-DECLARATION/grid.svg" alt="" />
+
+      <div class="abs rot-box stock-wrap">
+        <div class="rot">
+          <div class="stock">
+            <div class="stock-text">
+              <p class="stock-label">Total invested</p>
+              <div class="stock-row">
+                <p class="stock-amount">$1,947</p>
+                <div class="stock-delta">
+                  <p>+$5.00</p>
+                  <div class="stock-pct">
+                    <p>1.24%</p>
+                    <img src="assets/037-INVESTMENT-DECLARATION/arrow-narrow-up.svg" alt="" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="holdings">
+              <div class="chip chip--coke"><img src="assets/037-INVESTMENT-DECLARATION/logo-coca-cola.png" alt="" /></div>
+              <div class="chip chip--google"><div class="crop g-crop"><img src="assets/037-INVESTMENT-DECLARATION/logo-google.png" alt="" /></div></div>
+              <div class="chip chip--apple"><img src="assets/037-INVESTMENT-DECLARATION/logo-apple.png" alt="" /></div>
+              <div class="chip chip--more"><p>+2</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs back"><img src="assets/037-INVESTMENT-DECLARATION/arrow-left.svg" alt="" /></div>
+
+      <div class="abs rot-box rose">
+        <div class="rot"><div class="crop"><img src="assets/037-INVESTMENT-DECLARATION/money-rose.png" alt="" /></div></div>
+      </div>
+
+      <!-- Best of today -->
+      <div class="abs list">
+        <p class="list-title">Best of today</p>
+
+        <div class="row">
+          <div class="row-left">
+            <div class="logo logo--google"><div class="crop g-crop"><img src="assets/037-INVESTMENT-DECLARATION/logo-google.png" alt="" /></div></div>
+            <div class="names"><p class="name">Alphabet Class A</p><p class="ticker">GOOGL</p></div>
+          </div>
+          <div class="row-right">
+            <p class="price">$118,76</p>
+            <div class="change"><p>3.3%</p><img src="assets/037-INVESTMENT-DECLARATION/trend-up-01.svg" alt="" /></div>
+          </div>
+        </div>
+        <div class="divider"><img src="assets/037-INVESTMENT-DECLARATION/divider.svg" alt="" /></div>
+
+        <div class="row">
+          <div class="row-left">
+            <div class="logo logo--tesla"><img src="assets/037-INVESTMENT-DECLARATION/logo-tesla.png" alt="" /></div>
+            <div class="names"><p class="name">Tesla</p><p class="ticker">TSLA</p></div>
+          </div>
+          <div class="row-right">
+            <p class="price">$118,76</p>
+            <div class="change"><p>3.3%</p><img src="assets/037-INVESTMENT-DECLARATION/trend-up-01.svg" alt="" /></div>
+          </div>
+        </div>
+        <div class="divider"><img src="assets/037-INVESTMENT-DECLARATION/divider.svg" alt="" /></div>
+
+        <div class="row">
+          <div class="row-left">
+            <div class="logo logo--amazon"><div class="crop"><img src="assets/037-INVESTMENT-DECLARATION/logo-amazon.png" alt="" /></div></div>
+            <div class="names"><p class="name">Amazon</p><p class="ticker">AMZN</p></div>
+          </div>
+          <div class="row-right">
+            <p class="price">$118,76</p>
+            <div class="change"><p>3.3%</p><img src="assets/037-INVESTMENT-DECLARATION/trend-up-01.svg" alt="" /></div>
+          </div>
+        </div>
+        <div class="divider"><img src="assets/037-INVESTMENT-DECLARATION/divider.svg" alt="" /></div>
+
+        <div class="row">
+          <div class="row-left">
+            <div class="logo logo--meta"><img src="assets/037-INVESTMENT-DECLARATION/logo-meta.png" alt="" /></div>
+            <div class="names"><p class="name">Meta Platforms</p><p class="ticker">META</p></div>
+          </div>
+          <div class="row-right">
+            <p class="price">$118,76</p>
+            <div class="change"><p>3.3%</p><img src="assets/037-INVESTMENT-DECLARATION/trend-up-01.svg" alt="" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs fab"><img src="assets/037-INVESTMENT-DECLARATION/plus.svg" alt="" /></div>
+      <div class="abs menu">
+        <div class="tab tab--home"><img src="assets/037-INVESTMENT-DECLARATION/home-line.svg" alt="" /></div>
+        <div class="tab"><img src="assets/037-INVESTMENT-DECLARATION/credit-card-02.svg" alt="" /></div>
+        <div class="tab tab--active"><img src="assets/037-INVESTMENT-DECLARATION/line-chart-up-01.svg" alt="" /></div>
+      </div>
+
+      <!-- Status bar -->
+      <div class="abs status">
+        <div class="abs island"></div>
+        <img class="abs time" src="assets/037-INVESTMENT-DECLARATION/time.svg" alt="" />
+        <div class="abs sig sig-1"></div>
+        <div class="abs sig sig-2"></div>
+        <div class="abs sig sig-3"></div>
+        <div class="abs sig sig-4"></div>
+        <img class="abs wifi" src="assets/037-INVESTMENT-DECLARATION/wifi.svg" alt="" />
+        <img class="abs battery" src="assets/037-INVESTMENT-DECLARATION/battery.svg" alt="" />
+      </div>
+    </div>
+
+    <script>
+      /* ==================================================================
+         Motion.
+         - The graph line draws itself in left to right on load, so it reads
+           as the value climbing. A clip reveal on the exported line rather
+           than a redrawn path, so the asset stays exactly as designed.
+         - The watering can and the rose sway back and forth on their own
+           clocks for as long as the screen is up. Each pivots where it is
+           held: the can at its handle (top right), the rose at its stem,
+           down by the left edge of the frame.
+         ================================================================== */
+      const line = document.querySelector('.trend img');
+      const can  = document.querySelector('.can');
+      const rose = document.querySelector('.rose');
+
+      // Hidden before first paint, so the line never flashes in full.
+      gsap.set(line, { clipPath: 'inset(0% 100% 0% 0%)' });
+      gsap.set(can,  { transformOrigin: '59% 24%' });
+      gsap.set(rose, { transformOrigin: '26% 76%' });
+
+      const LOOP = 4;   // one sway cycle; the line's up/hold/down fills one LOOP
+
+      function play() {
+        const tl = gsap.timeline();
+
+        // The line climbs in quickly, holds, then draws back out the way it
+        // came — right to left — so the loop ends with it gone, as it began.
+        tl.add(gsap.timeline({ repeat: -1 })
+          .fromTo(line, { clipPath: 'inset(0% 100% 0% 0%)' },
+                        { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.9, ease: 'power2.out' }, 0.2)
+          .to(line, { clipPath: 'inset(0% 100% 0% 0%)', duration: 0.8, ease: 'power2.in' }, 2.9)
+          .set({}, {}, LOOP), 0);
+
+        /* Sway: tilt one way, ease back past rest, repeat forever. Both start
+           at rest at t=0 and run 4s cycles, so at every LOOP boundary the can,
+           the rose and the line are all back where they started. They tilt
+           opposite ways first, so they still never move in step. */
+        tl.fromTo(can, { rotation: 0 },
+          { keyframes: { rotation: [0, -4, 0, 3, 0], easeEach: 'sine.inOut' },
+            duration: 4, ease: 'none', repeat: -1 }, 0);
+        tl.fromTo(rose, { rotation: 0 },
+          { keyframes: { rotation: [0, 3, 0, -2.5, 0], easeEach: 'sine.inOut' },
+            duration: 4, ease: 'none', repeat: -1 }, 0);
+        return tl;
+      }
+
+      /* The recorder takes over GSAP's clock and calls this itself, so the
+         line draw starts at the recording's t=0. Opened by hand, it plays on
+         load and loops. A 4s cut is exactly one seamless loop. */
+      window.__recordSettle = play;
+      window.__recordHoldHint = LOOP;
+      if (!window.__capture) play();
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

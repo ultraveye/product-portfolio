@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Metaball Menu — Goo Reveal</title>
+    <meta name="description" content="A lone white pill sits at dead center. Tapping it splits six menu items off the core like liquid — an SVG goo filter draws stretching necks between the blobs as they fling out to a hexagon, then snap clean and fade their icons in. Tap again and they're sucked back into the core." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { font-synthesis: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* The whole assembly. A fixed square big enough to hold the hexagon
+         (radius 256 + blob radius 96 ≈ 352 each way). Stage harness centers it. */
+      .menu {
+        position: relative;
+        width: 704px;
+        height: 704px;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* Two stacked layers, perfectly co-located:
+         · .blobs — the plain white circles, run through the goo filter so they
+           merge/neck as they overlap. Nothing colourful lives here, because the
+           filter would smear it.
+         · .icons — the artwork, UNFILTERED, riding on top so it stays razor sharp. */
+      .blobs, .icons { position: absolute; inset: 0; }
+      .blobs { filter: url(#goo); }
+
+      /* Each cell is centered on the menu's midpoint; GSAP drives x / y / scale
+         to fling it out to its hexagon seat. */
+      .blob, .cell {
+        position: absolute;
+        top: 50%; left: 50%;
+        width: 192px; height: 192px;
+        margin: -96px 0 0 -96px;
+        will-change: transform;
+      }
+      .blob { border-radius: 50%; background: #fff; }
+      .blob.core-blob { z-index: 10; }
+
+      .cell { display: grid; place-items: center; }
+      .cell svg { width: 96px; height: 96px; display: block; }
+      /* Satellites are the solid Paper shapes — sized to their 72px artwork. */
+      .cell.sat svg { width: 72px; height: 72px; }
+
+      /* The core (center) is the trigger, and always sits on top so the
+         satellites tuck behind it as they fly out / get sucked back in. */
+      .cell.core { cursor: pointer; z-index: 10; }
+      .cell.sat  { pointer-events: none; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="menu" id="menu">
+      <!-- Goo filter: blur, then a hard alpha threshold so blurred halos snap back
+           into solid shapes — overlapping blobs fuse, the in-between forms a neck. -->
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+          <filter id="goo" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="blur" />
+            <feColorMatrix in="blur" mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -14" result="goo" />
+            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+          </filter>
+        </defs>
+      </svg>
+
+      <div class="blobs" id="blobs"></div>
+      <div class="icons" id="icons"></div>
+    </div>
+
+    <script>
+      // ---- Icon artwork. Core is a 96×96 plus; satellites are solid 72×72
+      //      shapes from the Paper file (rendered at 72px via .cell.sat svg). ----
+      const ICONS = {
+        core: '<svg viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg"><path d="M48 20V76M20 48H76" fill="none" stroke="#ABABAB" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+
+        circle: '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><path d="M36 65.731C31.879 65.731 28.012 64.949 24.398 63.387C20.785 61.844 17.611 59.705 14.877 56.971C12.143 54.217 9.994 51.043 8.432 47.449C6.889 43.836 6.117 39.969 6.117 35.848C6.117 31.727 6.889 27.859 8.432 24.246C9.994 20.633 12.143 17.459 14.877 14.725C17.611 11.99 20.785 9.852 24.398 8.309C28.012 6.746 31.879 5.965 36 5.965C40.121 5.965 43.988 6.746 47.602 8.309C51.215 9.852 54.389 11.99 57.123 14.725C59.857 17.459 61.996 20.633 63.539 24.246C65.102 27.859 65.883 31.727 65.883 35.848C65.883 39.969 65.102 43.836 63.539 47.449C61.996 51.043 59.857 54.217 57.123 56.971C54.389 59.705 51.215 61.844 47.602 63.387C43.988 64.949 40.121 65.731 36 65.731Z" fill="#505A00" /></svg>',
+
+        rsquare: '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><path d="M18.217 62.83C15.15 62.83 12.846 62.068 11.303 60.545C9.779 59.041 9.018 56.785 9.018 53.777V17.977C9.018 14.949 9.779 12.684 11.303 11.18C12.846 9.656 15.15 8.895 18.217 8.895H53.754C56.82 8.895 59.115 9.656 60.639 11.18C62.182 12.703 62.953 14.969 62.953 17.977V53.777C62.953 56.785 62.182 59.041 60.639 60.545C59.115 62.068 56.82 62.83 53.754 62.83H18.217Z" fill="#ED3B23" /></svg>',
+
+        pentagon: '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><path d="M4.828 34.002C4.164 31.893 4.095 29.988 4.623 28.289C5.169 26.57 6.322 25.066 8.08 23.777L30.521 7.283C32.357 5.916 34.183 5.232 35.999 5.232C37.816 5.232 39.642 5.916 41.478 7.283L63.919 23.777C65.677 25.066 66.82 26.57 67.347 28.289C67.894 30.008 67.816 31.951 67.113 34.119L58.529 60.867C57.865 62.957 56.81 64.529 55.365 65.584C53.919 66.658 52.084 67.195 49.857 67.195H22.142C19.916 67.195 18.08 66.658 16.634 65.584C15.189 64.529 14.134 62.957 13.47 60.867L4.828 34.002Z" fill="#FA78CD" /></svg>',
+
+        squircle: '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><path d="M6.059 42.322C3.891 40.155 2.797 38.006 2.778 35.877C2.758 33.729 3.823 31.571 5.971 29.403L29.584 5.819C31.733 3.67 33.881 2.606 36.03 2.625C38.178 2.645 40.336 3.739 42.504 5.907L65.942 29.344C68.11 31.512 69.203 33.68 69.223 35.848C69.243 37.996 68.178 40.135 66.03 42.264L42.446 65.877C40.297 68.026 38.149 69.09 36 69.071C33.852 69.051 31.694 67.957 29.526 65.789L6.059 42.322Z" fill="#009B3B" /></svg>',
+
+        hexagon: '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><path d="M9.926 54.744C8.871 54.139 8.051 53.328 7.465 52.313C6.879 51.297 6.586 50.184 6.586 48.973V22.723C6.586 21.492 6.879 20.369 7.465 19.354C8.051 18.338 8.871 17.527 9.926 16.922L32.66 3.826C33.715 3.201 34.818 2.889 35.971 2.889C37.143 2.889 38.266 3.201 39.34 3.826L62.045 16.922C63.1 17.527 63.92 18.338 64.506 19.354C65.092 20.369 65.385 21.492 65.385 22.723V48.973C65.385 50.184 65.092 51.297 64.506 52.313C63.92 53.328 63.1 54.139 62.045 54.744L39.34 67.898C38.266 68.523 37.143 68.836 35.971 68.836C34.818 68.836 33.715 68.523 32.66 67.898L9.926 54.744Z" fill="#0150B4" /></svg>',
+
+        triangle: '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><path d="M13.295 63.533C11.635 63.533 10.209 63.182 9.018 62.478C7.826 61.775 6.908 60.818 6.264 59.607C5.619 58.416 5.297 57.078 5.297 55.594C5.297 54.168 5.678 52.801 6.439 51.492L29.174 11.883C29.916 10.555 30.902 9.559 32.133 8.895C33.363 8.211 34.652 7.869 36 7.869C37.348 7.869 38.627 8.211 39.838 8.895C41.068 9.559 42.065 10.555 42.826 11.883L65.561 51.492C65.932 52.137 66.215 52.81 66.41 53.514C66.606 54.217 66.703 54.91 66.703 55.594C66.703 57.078 66.381 58.416 65.736 59.607C65.092 60.818 64.174 61.775 62.982 62.478C61.791 63.182 60.365 63.533 58.705 63.533H13.295Z" fill="#51A5E1" /></svg>',
+      };
+
+      // ---- Hexagon seats (radius 256, point-up). Order = clockwise from top,
+      //      matching the source layout: top, top-right, bottom-right, bottom,
+      //      bottom-left, top-left. ----
+      const R = 256;
+      const SEATS = [-90, -30, 30, 90, 150, 210].map((deg) => {
+        const a = (deg * Math.PI) / 180;
+        return { x: Math.round(Math.cos(a) * R * 1000) / 1000, y: Math.round(Math.sin(a) * R * 1000) / 1000 };
+      });
+      // Seat order: top, top-right, bottom-right, bottom, bottom-left, top-left —
+      // matching each shape's position in the Paper layout.
+      const KINDS = ['circle', 'rsquare', 'pentagon', 'squircle', 'hexagon', 'triangle'];
+
+      const blobsEl = document.getElementById('blobs');
+      const iconsEl = document.getElementById('icons');
+
+      // ---- Build the DOM: a core + six satellites, mirrored across both layers ----
+      // The core's blob + icon are simple statics; satellites come in pairs that
+      // animate together (the blob is the gooey body, the cell is its sharp face).
+      function makeBlob(extra) {
+        const d = document.createElement('div');
+        d.className = 'blob' + (extra ? ' ' + extra : '');
+        return d;
+      }
+      function makeCell(cls, svg) {
+        const d = document.createElement('div');
+        d.className = 'cell ' + cls;
+        d.innerHTML = svg;
+        return d;
+      }
+
+      // Core
+      const coreBlob = makeBlob('core-blob');
+      blobsEl.appendChild(coreBlob);
+      const coreCell = makeCell('core', ICONS.core);
+      iconsEl.appendChild(coreCell);
+
+      // Satellites
+      const satBlobs = [];
+      const satCells = [];
+      SEATS.forEach((_, i) => {
+        const b = makeBlob('sat-blob');
+        const c = makeCell('sat', ICONS[KINDS[i]]);
+        blobsEl.appendChild(b);
+        iconsEl.appendChild(c);
+        satBlobs.push(b);
+        satCells.push(c);
+      });
+
+      // Position arrays for GSAP function-based values.
+      const seatX = (i) => SEATS[i].x;
+      const seatY = (i) => SEATS[i].y;
+
+      // ---- Initial collapsed state: satellites tucked inside the core ----
+      gsap.set([...satBlobs, ...satCells], { x: 0, y: 0, scale: 0 });
+      gsap.set(satCells, { opacity: 0 });
+
+      // ---- Open / close. Built as separate timelines so each owns its easing —
+      //      a reversed open would run expo backwards (sluggish lead-in, hard
+      //      snap), which is exactly the wrong feel for a collapse. ----
+      let open = false;
+      let busy = false;
+      let anim;
+
+      function animateOpen() {
+        busy = true;
+        satCells.forEach((c) => (c.style.pointerEvents = 'auto'));
+        if (anim) anim.kill();
+        anim = gsap.timeline({ onComplete: () => (busy = false) });
+
+        // Bodies fling out from the core fast, with a touch of back-ease overshoot
+        // so each blob settles into its seat like a drop of liquid. They overlap
+        // the core early so the goo paints a fat stretching neck, then break free.
+        anim.to(satBlobs, {
+          x: seatX, y: seatY,
+          duration: 0.7, ease: 'power3.inOut(1.5)', stagger: 0.045,
+        }, 0)
+        .to(satBlobs, {
+          scale: 1, duration: 0.55, ease: 'power3.out', stagger: 0.045,
+        }, 0)
+        // Faces ride along on identical motion (invisible until they land).
+        .to(satCells, {
+          x: seatX, y: seatY,
+          duration: 0.7, ease: 'power3.inOut(1.5)', stagger: 0.045,
+        }, 0)
+        .to(satCells, {
+          scale: 1, duration: 0.55, ease: 'power3.inOut', stagger: 0.045,
+        }, 0)
+        // Icons bloom in once the body is most of the way to its seat.
+        .to(satCells, {
+          opacity: 1, duration: 0.32, ease: 'power3.inOut', stagger: 0.045,
+        }, 0.22)
+        // Core gives a little life: twists as it spits the items out, and takes a
+        // jelly recoil as the mass bursts free — a quick squash, then an elastic
+        // jiggle back to round. Same language as the close, mirrored to the launch.
+        .to(coreCell, { rotate: 135, duration: 0.7, ease: 'power3.inOut(1.5)' }, 0)
+        .fromTo([coreBlob, coreCell],
+          { scaleX: 1, scaleY: 1 },
+          { scaleX: 1.07, scaleY: 0.93, duration: 0.13, ease: 'power2.out' }, 0)
+        .to([coreBlob, coreCell],
+          { scaleX: 1, scaleY: 1, duration: 0.62, ease: 'elastic.out(1, 0.35)' }, 0.13);
+      }
+
+      function animateClose() {
+        busy = true;
+        satCells.forEach((c) => (c.style.pointerEvents = 'none'));
+        if (anim) anim.kill();
+        anim = gsap.timeline({ onComplete: () => (busy = false) });
+
+        // Icons fade in lockstep with the bodies retracting — same curve, duration,
+        // stagger and offset as the position tween below — so they travel together
+        // on the way out the same way they do on the way in.
+        anim.to(satCells, {
+              opacity: 0, duration: 0.3, ease: 'power2.inOut', stagger: { each: 0.035, from: 'end' },
+            }, 0.02)
+            // Blob bodies retract: position eases in over 0.55, scale holds full then
+            // collapses late over 0.7 — the goo keeps the white mass out near the seat
+            // until that late collapse.
+            .to(satBlobs, {
+              x: 0, y: 0,
+              duration: 0.55, ease: 'power3.inOut', stagger: { each: 0.035, from: 'end' },
+            }, 0.02)
+            // Icons travel inward over the body's *scale* duration (0.7), not the
+            // faster position curve, so the sharp icon holds out and pulls into the
+            // center exactly when the gooey blob mass does. Uses power3.inOut (not the
+            // blob's back.inOut) — back's anticipation would nudge the sharp icon
+            // outward first, reading as a visible "jump"; the goo hides that on the blob.
+            .to(satCells, {
+              x: 0, y: 0,
+              duration: 0.7, ease: 'power3.inOut', stagger: { each: 0.035, from: 'end' },
+            }, 0)
+            .to([satBlobs, satCells], {
+              scale: 0,
+              duration: 0.7, ease: 'back.inOut', stagger: { each: 0.035, from: 'end' },
+            }, 0.02)
+            .to(coreCell, { rotate: 0, duration: 0.55, ease: 'power3.inOut' }, 0.02)
+            // As the bodies slam back into the core, the core takes the hit: a quick
+            // squash on impact, then an elastic jiggle back to round — as if the
+            // returning mass physically knocked it. Blob + icon wobble together so
+            // the red face jells with the white circle. Timed to the late collapse.
+            .to([coreBlob, coreCell], {
+              scaleX: 1.07, scaleY: 0.93, duration: 0.13, ease: 'power2.out',
+            }, 0.46)
+            .to([coreBlob, coreCell], {
+              scaleX: 1, scaleY: 1, duration: 0.62, ease: 'elastic.out(1, 0.55)',
+            }, 0.59);
+      }
+
+      function toggle() {
+        if (busy) return;
+        open = !open;
+        if (open) animateOpen(); else animateClose();
+      }
+
+      // Tapping the core toggles. Tapping a satellite gives press feedback then
+      // closes the menu (a "selection").
+      coreCell.addEventListener('click', toggle);
+      satCells.forEach((c) => {
+        c.addEventListener('click', () => {
+          if (busy || !open) return;
+          gsap.fromTo(c, { scale: 1 }, { scale: 0.9, duration: 0.1, yoyo: true, repeat: 1, ease: 'power2.out' });
+          open = false;
+          animateClose();
+        });
+      });
+
+      // ---- Intro: settle the whole core in ----
+      window.addEventListener('load', () => {
+        gsap.from('.menu', { scale: 0.8, opacity: 0, duration: 0.8, ease: 'power3.out' });
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

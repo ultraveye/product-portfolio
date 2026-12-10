@@ -1,0 +1,1178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>College Search / Kollegio</title>
+    <meta name="description" content="Kollegio's college search inside a macOS Chrome window, combining 015's domestic flow and 016's international flow into one prototype behind a single working United States / International toggle. One scope switch throws the knob, the tab strip, the filter rail and the result list together between the two markets. Both flows' own detail drill-down is dropped — the toggle is the whole story here." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         BROWSER — 1280 wide, same macOS Chrome frame as 014/015/016.
+         ========================================================================= */
+      .browser {
+        width: 1280px;
+        height: 916px;            /* 84px chrome + 832px viewport */
+        border-radius: 12px;
+        overflow: clip;
+        position: relative;
+        background: #F9F7F2;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        box-shadow: 0 1px 0 #13261914, 0 18px 50px -18px #13261933;
+      }
+
+      .chrome { position: absolute; left: 0; top: 0; width: 1280px; height: 84px; }
+      .chrome, .chrome * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .cr-strip { position: relative; height: 40px; background: #DEE1E6; }
+      .cr-lights { position: absolute; left: 20px; top: 14px; display: flex; gap: 8px; }
+      .cr-lights i { width: 12px; height: 12px; border-radius: 90px; display: block; }
+      .cr-lights .r { background: #FF5F57; }
+      .cr-lights .y { background: #FEBC2E; }
+      .cr-lights .g { background: #28C840; }
+      .cr-tab {
+        position: absolute; left: 88px; bottom: 0; width: 252px; height: 34px;
+        background: #FFFFFF; border-radius: 10px 10px 0 0;
+        display: flex; align-items: center; gap: 8px; padding: 0 8px 0 11px;
+      }
+      .cr-tab .cr-fav { flex-shrink: 0; width: 16px; height: 16px; }
+      .cr-tab .cr-title { position: relative; flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-tab .cr-title span {
+        position: absolute; left: 0; top: 0; width: 100%;
+        font-size: 12px; line-height: 16px; color: #3C4043;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .cr-tab .cr-x { flex-shrink: 0; width: 16px; height: 16px; }
+      .cr-new { position: absolute; left: 350px; top: 7px; width: 26px; height: 26px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+      .cr-bar {
+        position: relative; height: 44px; background: #FFFFFF;
+        display: flex; align-items: center; gap: 2px; padding: 0 8px;
+        border-bottom: 1px solid #E1E3E6;
+      }
+      .cr-btn { flex-shrink: 0; width: 32px; height: 32px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+      .cr-btn.is-off { opacity: 0.34; }
+      .cr-omni {
+        flex: 1 1 auto; min-width: 0; height: 32px; margin: 0 8px;
+        border-radius: 90px; background: #F1F3F4;
+        display: flex; align-items: center; gap: 10px; padding: 0 12px;
+      }
+      .cr-url { flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-url span { font-size: 13px; line-height: 16px; white-space: pre; color: #5F6368; }
+      .cr-url span b { font-weight: 400; color: #202124; }
+      .cr-avatar {
+        flex-shrink: 0; width: 28px; height: 28px; border-radius: 90px;
+        background: #E8EAED; display: flex; align-items: center; justify-content: center; margin-left: 2px;
+      }
+
+      .viewport {
+        position: absolute; left: 0; top: 84px;
+        width: 1280px; height: 832px;
+        overflow: clip;
+        background: #F9F7F2;
+      }
+
+      /* Shared icon box: an SVG placed by percentage inside a fixed square. */
+      .ico { position: relative; overflow: clip; flex-shrink: 0; display: block; }
+      .ico svg { position: absolute; overflow: visible; }
+      .ico-16 { width: 16px; height: 16px; }
+      .ico-18 { width: 18px; height: 18px; }
+      .ico-20 { width: 20px; height: 20px; }
+      .ico-24 { width: 24px; height: 24px; }
+      .ico-32 { width: 32px; height: 32px; }
+      .ico-info { width: 14px; height: 14px; }
+
+      /* =========================================================================
+         APP RAIL — the signed-in chrome, shared by both markets.
+         ========================================================================= */
+      .nav {
+        position: absolute; left: 0; top: 0; width: 1280px;
+        display: flex; align-items: center; gap: 24px;
+        padding: 12px 24px;
+        background: #132619;
+      }
+      .nav .mark { flex-shrink: 0; width: 129px; height: 24px; display: block; }
+      .nav .rule { flex-shrink: 0; width: 1px; height: 40px; opacity: 0.5; display: block; }
+      .nav-main { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; width: 1035px; }
+      .nav-items { display: flex; align-items: center; gap: 12px; align-self: stretch; }
+      .nav-item {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        height: 32px; padding: 4px 12px; border-radius: 100px;
+        opacity: 0.5; position: relative;
+      }
+      .nav-item.is-home { height: 40px; padding: 8px 12px; }
+      .nav-item.is-on { opacity: 1; }
+      .nav-item .t { color: #F2EFE5; font-size: 16px; font-weight: 700; line-height: 110%; text-align: center; width: max-content; }
+      .nav-dot { position: absolute; left: 53px; top: 28px; width: 4px; height: 4px; }
+
+      .nav-end { display: flex; align-items: center; justify-content: center; gap: 16px; flex-shrink: 0; width: 108px; }
+      .bell { display: flex; align-items: center; gap: 10px; padding: 4px; position: relative; }
+      .bell-badge {
+        position: absolute; left: 20px; top: 0; width: 12px; height: 12px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding: 2px; border-radius: 32px; background: #E54D00;
+        color: #F2EFE5; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; line-height: 100%; text-transform: uppercase;
+      }
+      .me {
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+        flex-shrink: 0; width: 32px; height: 32px; padding: 4px;
+        border-radius: 40px; background: #4588E5;
+        color: #F2EFE5; font-size: 14px; font-weight: 700; line-height: 140%;
+      }
+
+      /* =========================================================================
+         PAGE HEADER — one instance shared by both markets. The scope switch and
+         the tab strip both throw between a US state and an International state.
+         ========================================================================= */
+      /* z-index above .screen: the scope switch must stay clickable even
+         where an (invisible but hit-testable) full-bleed .screen layer would
+         otherwise sit on top of it in DOM/paint order. */
+      .head { position: absolute; left: 24px; top: 88px; width: 1232px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+      .head-title { display: flex; align-items: center; gap: 8px; align-self: stretch; }
+      .head-title .t { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; line-height: 100%; width: max-content; }
+      .head-row { display: flex; align-items: flex-end; gap: 16px; align-self: stretch; }
+
+      /* Scope switch — a single reusable component this time, not drawn at
+         rest on one side per file: the knob is a pill that slides between a
+         US position and an International position, and the label colours
+         swap with it. Its width isn't fixed — "United States" and
+         "International" aren't the same length, so a fixed-width knob either
+         overshoots one label or crowds/overlaps the other. JS sizes it to
+         hug whichever label is active (see KNOB_PAD_X below) so it never
+         bleeds into the inactive side. Clicking anywhere on the track jumps
+         the knob to whichever half was clicked. */
+      .scope {
+        position: relative; flex-shrink: 0; width: 208px; height: 33px;
+        background: #F2EFE5; border: 1px solid #D0D4D1; border-radius: 60px;
+        cursor: pointer;
+      }
+      .scope .knob {
+        position: absolute; left: 3px; top: 3px; width: 103px; height: 25px;
+        border-radius: 72px; background: #FFFFFF;
+        outline: 1px solid #D0D4D1; outline-offset: -1px;
+      }
+      .scope .lab {
+        position: absolute; top: 50%; translate: 0 -50%;
+        width: max-content; color: #132619A6;
+        font-size: 14px; font-weight: 700; line-height: 140%; text-align: center;
+        pointer-events: none;
+      }
+      .scope .lab.is-us { left: 11px; color: #132619; }
+      .scope .lab.is-intl { left: 114px; }
+
+      .head-rule { flex-shrink: 0; width: 1px; height: 36.5px; display: block; }
+
+      /* Both tab strips share one slot and are stacked in it, so the hidden
+         one can't push the visible one off the end of the row. */
+      .tabs-slot { position: relative; flex: 1 1 auto; align-self: stretch; height: 36px; }
+      .tabs { position: absolute; left: 0; bottom: 0; height: 36px; display: flex; align-items: flex-end; border-bottom: 1px solid #D0D4D1; }
+      .tab { height: 53px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 12px 24px; }
+      .tab > div { display: flex; align-items: center; gap: 8px; }
+      .tab .t { font-size: 14px; font-weight: 700; line-height: 140%; text-align: center; width: max-content; color: #132619A6; }
+      .tab.is-on { border-bottom: 2px solid #132619; }
+      .tab.is-on .t { color: #132619; }
+
+      /* =========================================================================
+         FILTER COLUMN — shared shapes; the US rail adds a few extras below.
+         ========================================================================= */
+      .rail {
+        position: absolute; left: 24px; top: 173px; width: 296px; height: 1037px;
+        padding: 16px 16px 16px 0; border-right: 1px solid #1326194D;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
+      }
+      .rail-h { font-size: 24px; font-weight: 700; line-height: 100%; width: max-content; }
+      .sec { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .sec.is-ruled { border-bottom: 1px solid #D0D4D1; padding-bottom: 16px; gap: 12px; }
+      .row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; }
+      .row.is-top { align-items: flex-start; }
+      .row.is-ruled { flex-shrink: 0; height: 20px; border-bottom: 1px solid #D0D4D1; padding-bottom: 16px; }
+      .lab { font-size: 14px; font-weight: 700; line-height: 140%; width: max-content; }
+      .lab.is-muted { color: #132619A6; }
+      .clear { font-size: 14px; font-weight: 700; line-height: 140%; color: #227322; width: max-content; }
+
+      .select {
+        align-self: stretch; display: flex; align-items: center; justify-content: space-between;
+        padding: 8px 12px; border-radius: 8px; background: #FFFFFF;
+        box-shadow: inset 0 0 0 0.5px #D0D4D1, 0 0 0 0.5px #D0D4D1;
+      }
+      .select .v { font-size: 12px; font-weight: 700; line-height: 120%; width: max-content; }
+      .select .v.is-placeholder { color: #132619A6; }
+      .select .v-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+      .slider { align-self: stretch; position: relative; height: 16px; flex-shrink: 0; }
+      .slider .track { position: absolute; left: 0; top: 6px; width: 280px; height: 4px; border-radius: 72px; background: #77CC5B; opacity: 0.5; }
+      .slider .fill  { position: absolute; left: 0; top: 6px; width: 10.74px; height: 4px; border-radius: 72px; background: #227322; }
+      .slider .knob  { position: absolute; left: 4px; top: 0; width: 16px; height: 16px; border-radius: 90px; background: #227322; }
+      .slider.is-narrow .track { width: 256px; }
+      .slider.is-narrow .fill { width: 9.82px; }
+
+      .switch { position: relative; flex-shrink: 0; width: 36px; height: 20px; }
+      .switch i { position: absolute; inset: 0; border-radius: 360px; background: #1326191A; display: block; }
+      .switch b { position: absolute; left: 1px; top: 1px; width: 18px; height: 18px; border-radius: 360px; background: #FFFFFF; display: block; }
+
+      /* ---- currency flags: rectangular, not the square .ico slot ---- */
+      .flag-uk { flex-shrink: 0; width: 24.75px; height: 18px; border-radius: 2.25px; overflow: clip; background: #1A47B8; }
+      .flag-ca { flex-shrink: 0; width: 22px; height: 16px; border-radius: 2px; overflow: clip; position: relative; background: #FFFFFF; }
+
+      /* =========================================================================
+         SEARCH — the plain field. The US screen splits it into a search-row
+         (search + Status select) via the more specific rule below.
+         ========================================================================= */
+      .search {
+        position: absolute; left: 336px; top: 189px; width: 712px; height: 48px;
+        display: flex; align-items: center; gap: 4px; padding: 12px;
+        border-radius: 8px; background: #FFFFFF;
+        box-shadow: inset 0 0 0 0.5px #D0D4D1, 0 0 0 0.5px #D0D4D1;
+      }
+      .search .t { flex: 1 1 auto; min-width: 0; color: #132619A6; font-size: 14px; font-weight: 700; line-height: 140%; }
+
+      /* =========================================================================
+         RESULT CARDS — shapes shared by both markets' cards.
+         ========================================================================= */
+      .card-head { align-self: stretch; display: flex; align-items: flex-start; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #D0D4D1; }
+      .card-head .who { flex: 1 1 648px; min-width: 0; display: flex; align-items: center; gap: 8px; }
+      .crest { flex-shrink: 0; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+      .card-head .meta { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .card-head .n { font-size: 24px; font-weight: 700; line-height: 100%; width: max-content; }
+      .card-head .p { color: #132619A6; font-size: 16px; font-weight: 700; line-height: 110%; width: max-content; }
+
+      .stats { align-self: stretch; display: flex; align-items: center; gap: 40px; }
+      .stat { display: flex; align-items: center; gap: 4px; }
+      .stat .t { font-size: 12px; font-weight: 700; line-height: 120%; width: max-content; }
+      .stat .flag-uk, .stat .flag-ca { margin: 0; }
+
+      .card-foot { align-self: stretch; display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid #D0D4D1; }
+      .cta { display: flex; align-items: center; gap: 8px; }
+      .cta .t { color: #227322; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; line-height: 150%; width: max-content; }
+
+      /* =========================================================================
+         US SCREEN — SEARCH ROW
+
+         The domestic screen splits the search bar: a narrower field with the AI
+         entry point inside it, and a Status select beside it.
+         ========================================================================= */
+      .search-row { position: absolute; left: 336px; top: 201px; display: flex; align-items: center; gap: 16px; }
+      .search-row .search { position: static; flex-shrink: 0; width: 543px; justify-content: space-between; }
+      .search-row .search .fill { flex: 1 1 479px; min-width: 0; display: flex; align-items: center; gap: 4px; }
+      .spark { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 4px; }
+      .status {
+        flex-shrink: 0; width: 255px; display: flex; align-items: center; justify-content: space-between;
+        padding: 12px 16px; border-radius: 8px; background: #FFFFFF;
+        box-shadow: inset 0 0 0 0.5px #D0D4D1, 0 0 0 0.5px #D0D4D1;
+      }
+      .status .t { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 700; line-height: 140%; }
+
+      /* The nudge toward AI search. It points down at the sparkle in the field. */
+      .tip { position: absolute; left: 778px; top: 179px; width: 141px; height: 30px; }
+      .tip .pill {
+        position: absolute; left: 0; top: 0; max-width: 256px; white-space: nowrap;
+        display: flex; align-items: center; gap: 10px; padding: 4px 8px;
+        border-radius: 8px; background: #F23D97;
+        color: #F2EFE5; font-size: 12px; font-weight: 700; line-height: 120%;
+      }
+      .tip .beak { position: absolute; left: 67px; top: 26px; display: block; }
+
+      /* =========================================================================
+         US SCREEN — RESULT CARDS
+
+         Two lanes of 400 rather than one lane of 712, so the card is denser: a
+         16px name, a status pill, and three stats instead of four.
+         ========================================================================= */
+      .card-us {
+        position: absolute; width: 400px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+        padding: 12px 16px; border-radius: 8px; background: #FFFFFF;
+        outline: 1px solid #D0D4D1; outline-offset: -1px;
+      }
+      .card-us .who, .card-prem .who { flex: 1 1 336px; min-width: 0; display: flex; align-items: center; gap: 8px; }
+      .card-us .crest, .card-prem .crest { flex-shrink: 0; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; }
+      .card-us .meta, .card-prem .meta { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0; position: relative; }
+      .card-us .n, .card-prem .n { font-size: 16px; font-weight: 700; line-height: 110%; }
+      .card-us .p, .card-prem .p { color: #132619A6; font-size: 12px; font-weight: 700; line-height: 120%; width: max-content; }
+      .card-us .stats, .card-prem .stats { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 0; }
+
+      /* Status pill — the colour is the whole signal, so it is carried per row. */
+      .pill { align-self: stretch; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 64px; }
+      .pill .t { font-size: 12px; font-weight: 700; line-height: 120%; width: max-content; }
+
+      /* The verified tick that hangs off a long university name. */
+      .verified { display: inline-flex; vertical-align: middle; width: 11.67px; height: 12px; margin-left: 4px; }
+
+      /* =========================================================================
+         US SCREEN — PREMIUM CARD
+
+         A photo card. The status pill and the heart ride on the image rather
+         than in the body, so the chrome over the photo is white-on-photo.
+         ========================================================================= */
+      .card-prem {
+        position: absolute; width: 400px; border-radius: 12px; background: #FFFFFF;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+        outline: 1px solid #D0D4D1; outline-offset: -1px; overflow: clip;
+      }
+      .card-prem .shot {
+        align-self: stretch; flex-shrink: 0; height: 197px; display: flex; align-items: flex-start; gap: 10px; padding: 10px;
+        border-radius: 8px 8px 0 0; background-position: 50%; background-size: cover;
+      }
+      .card-prem .shot .bar { flex: 1 1 380px; min-width: 0; display: flex; align-items: center; justify-content: space-between; }
+      .card-prem .shot .pill { background: #FFFFFF; height: 24px; align-self: auto; }
+      .card-prem .fav { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 80px; background: #FFFFFF; }
+      .card-prem .body { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 0 16px 12px; }
+
+      /* =========================================================================
+         US SCREEN — BANNER
+
+         House promo. The illustration overruns the card on the right and is
+         clipped by it, which is what gives the card its off-centre energy.
+         ========================================================================= */
+      .banner {
+        position: absolute; width: 400px; height: 363px; padding: 16px;
+        border-radius: 8px; background: #FFFFFF; overflow: clip;
+        outline: 1px solid #D0D4D1; outline-offset: -1px;
+        display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+      }
+      .banner .tag {
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+        padding: 4px 8px; border-radius: 2px; background: #4588E5;
+        color: #F9F7F2; font-size: 12px; font-weight: 700; letter-spacing: -0.02em;
+        line-height: 100%; text-transform: uppercase; width: max-content;
+      }
+      .banner .hed { width: 312px; color: #132619A6; font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 95%; }
+      .banner .art { position: absolute; left: 176px; top: 143px; width: 515px; height: 231px; overflow: clip; }
+      .banner .art img { display: block; width: 515px; height: 231px; }
+      .banner .go {
+        position: relative; display: flex; align-items: center; justify-content: center; gap: 10px;
+        padding: 8px 16px; border-radius: 64px; background: #227322;
+        color: #F2EFE5; font-size: 16px; font-weight: 700; line-height: 110%;
+      }
+
+      /* =========================================================================
+         US SCREEN — EXTRA FILTER SHAPES
+
+         The domestic rail adds three row shapes the international one has no use
+         for: a checkbox, a collapsible group card, and a count badge.
+         ========================================================================= */
+      .check { flex-shrink: 0; width: 20px; height: 20px; border-radius: 4px; overflow: clip; position: relative; }
+      .check.is-off { outline: 1px solid #D0D4D1; outline-offset: -1px; }
+      .check.is-on { background: #227322; }
+
+      .group { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 8px; background: #FFFFFF; }
+      .group.is-round { border-radius: 12px; }
+      .group-h { align-self: stretch; position: relative; display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid #D0D4D1; }
+      .group-h .t { font-size: 16px; font-weight: 700; line-height: 110%; width: max-content; }
+
+      .badge {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        height: 16px; padding: 2px; border-radius: 32px; background: #E54D00;
+        color: #F2EFE5; font-size: 10px; font-weight: 700; letter-spacing: -0.05em;
+        line-height: 100%; text-transform: uppercase;
+      }
+      .badge.is-inline { position: absolute; }
+
+      .sortby { align-self: stretch; display: flex; align-items: center; justify-content: space-between; padding: 12px; border-radius: 8px; background: #FFFFFF; }
+      .sortby .t { font-size: 16px; font-weight: 700; line-height: 110%; width: max-content; }
+
+      .recommend {
+        align-self: stretch; display: flex; align-items: center; justify-content: space-between;
+        padding: 12px; border-radius: 8px; background: #FFFFFF; overflow: clip;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+      }
+      .recommend .who { display: flex; align-items: center; gap: 8px; }
+      .recommend .t { flex-shrink: 0; width: 147px; font-size: 14px; font-weight: 700; line-height: 105%; white-space: pre-wrap; }
+      .recommend .go { flex-shrink: 0; width: 32px; height: 32px; border-radius: 66.67px; background: #132619; border: 0.667px solid #1326194D; overflow: clip; position: relative; }
+
+      /* =========================================================================
+         INTERNATIONAL SCREEN — RESULT CARDS
+
+         One lane of 712 (not the US screen's two lanes of 400), so a card gets
+         a 24px name and four stats in a single row.
+         ========================================================================= */
+      .rcard {
+        position: absolute; left: 336px; width: 712px;
+        display: flex; flex-direction: column; gap: 12px;
+        padding: 12px 16px; border-radius: 8px; background: #FFFFFF;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+      }
+
+      /* =========================================================================
+         SCREENS
+
+         The two markets are the same product surface with the scope switch
+         thrown — United States and International — so they live in one browser
+         window and one app rail, and only the body below the shared header
+         swaps. Each screen is a full-size absolute layer, which keeps every
+         child on the exact coordinate its own frame gives it.
+         ========================================================================= */
+      .screen { position: absolute; left: 0; top: 0; width: 1280px; height: 832px; z-index: 1; }
+    </style>
+  </head>
+  <body>
+    <div class="browser" id="browser">
+      <!-- ================= BROWSER CHROME ================= -->
+      <div class="chrome">
+        <div class="cr-strip">
+          <div class="cr-lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+          <div class="cr-tab">
+            <svg class="cr-fav" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <g transform="matrix(1 0 0 1 0 0.665)">
+                <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" fill="#132619" />
+                <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" fill="#132619" />
+                <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" fill="#132619" />
+                <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" fill="#132619" />
+                <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" fill="#132619" />
+                <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" fill="#132619" />
+              </g>
+            </svg>
+            <div class="cr-title"><span>Colleges — Kollegio</span></div>
+            <svg class="cr-x" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </div>
+          <div class="cr-new">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" /></svg>
+          </div>
+        </div>
+
+        <div class="cr-bar">
+          <div class="cr-btn is-off">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+          </div>
+          <div class="cr-btn is-off">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+          </div>
+          <div class="cr-btn">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" /></svg>
+          </div>
+          <div class="cr-omni">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
+            </svg>
+            <div class="cr-url"><span><b>kollegio.com</b><span id="urlPath">/colleges/</span></span></div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2.5l2.9 5.88 6.5.95-4.7 4.58 1.11 6.47L12 17.32 6.19 20.38 7.3 13.91 2.6 9.33l6.91-.95z" />
+            </svg>
+          </div>
+          <div class="cr-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="1.8" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M15.5 2A2.5 2.5 0 0 1 18 4.5V7h2.5a2.5 2.5 0 0 1 0 5H18v2.5a2.5 2.5 0 0 1-2.5 2.5H13v-2.5a2.5 2.5 0 0 0-5 0V17H5.5A2.5 2.5 0 0 1 3 14.5V12h2.5a2.5 2.5 0 0 0 0-5H3V4.5A2.5 2.5 0 0 1 5.5 2H8v2.5a2.5 2.5 0 0 0 5 0V2z" />
+            </svg>
+          </div>
+          <div class="cr-avatar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+            </svg>
+          </div>
+          <div class="cr-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#1F1F1F" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="12" cy="5" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="12" cy="19" r="1.75" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <!-- ================= APP RAIL ================= -->
+        <div class="nav" id="nav">
+          <svg class="mark" viewBox="0 0 129 24" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+            <g transform="matrix(1 0 0 1 0 0.665)">
+              <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" fill-rule="nonzero" fill="#77CC5B" />
+              <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" fill-rule="nonzero" fill="#77CC5B" />
+              <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" fill-rule="nonzero" fill="#77CC5B" />
+              <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" fill-rule="nonzero" fill="#77CC5B" />
+              <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" fill-rule="nonzero" fill="#77CC5B" />
+              <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" fill-rule="nonzero" fill="#77CC5B" />
+            </g>
+            <g transform="matrix(1 0 0 1 27 0)">
+              <path d="M94.457 24.196C92.850 24.196 91.419 23.855 90.160 23.169C88.906 22.465 87.924 21.473 87.220 20.196C86.538 18.896 86.197 17.364 86.197 15.600C86.197 13.836 86.550 12.338 87.254 11.038C87.958 9.738 88.928 8.734 90.160 8.030C91.415 7.304 92.846 6.940 94.457 6.940C96.068 6.940 97.495 7.292 98.753 7.997C100.008 8.701 100.989 9.716 101.694 11.038C102.398 12.338 102.750 13.858 102.750 15.600C102.750 17.341 102.398 18.896 101.694 20.196C100.989 21.473 100.008 22.465 98.753 23.169C97.498 23.851 96.068 24.196 94.457 24.196ZM94.457 21.023C95.292 21.023 96.019 20.814 96.637 20.394C97.274 19.952 97.772 19.327 98.124 18.510C98.476 17.694 98.652 16.723 98.652 15.600C98.652 13.881 98.266 12.547 97.495 11.600C96.723 10.630 95.712 10.146 94.457 10.146C93.640 10.146 92.914 10.367 92.277 10.809C91.659 11.229 91.176 11.847 90.823 12.660C90.471 13.476 90.295 14.457 90.295 15.600C90.295 16.742 90.460 17.694 90.790 18.510C91.142 19.327 91.625 19.952 92.243 20.394C92.880 20.814 93.618 21.023 94.457 21.023ZM82.328 24.065C81.691 24.065 81.193 23.866 80.841 23.469C80.489 23.072 80.313 22.499 80.313 21.750C80.313 21.750 80.313 9.255 80.313 9.255C80.313 8.506 80.489 7.933 80.841 7.536C81.193 7.139 81.688 6.940 82.328 6.940C82.969 6.940 83.463 7.139 83.815 7.536C84.167 7.933 84.343 8.506 84.343 9.255C84.343 9.255 84.343 21.750 84.343 21.750C84.343 22.499 84.167 23.072 83.815 23.469C83.463 23.866 82.969 24.065 82.328 24.065ZM82.362 5.356C81.680 5.356 81.096 5.124 80.613 4.663C80.152 4.180 79.920 3.596 79.920 2.910C79.920 2.225 80.152 1.622 80.613 1.157C81.096 0.693 81.680 0.464 82.362 0.464C83.044 0.464 83.650 0.697 84.111 1.157C84.576 1.622 84.804 2.202 84.804 2.910C84.804 3.618 84.572 4.176 84.111 4.663C83.650 5.128 83.066 5.356 82.362 5.356ZM69.877 30.938C68.158 30.938 66.727 30.630 65.581 30.012C64.435 29.417 63.611 28.612 63.105 27.600C62.798 26.960 62.685 26.387 62.775 25.881C62.865 25.375 63.094 24.978 63.468 24.690C63.865 24.424 64.315 24.293 64.824 24.293C65.334 24.293 65.693 24.413 65.982 24.656C66.266 24.922 66.499 25.297 66.675 25.780C66.941 26.462 67.345 26.960 67.896 27.267C68.469 27.597 69.173 27.761 70.012 27.761C71.113 27.761 72.027 27.432 72.754 26.769C73.503 26.128 73.878 25.237 73.878 24.091C73.878 24.091 73.878 22.338 73.878 22.338C73.878 21.521 73.934 20.851 74.042 20.323C73.514 21.139 72.833 21.787 71.994 22.274C71.177 22.757 70.188 23.001 69.019 23.001C67.611 23.001 66.356 22.671 65.255 22.008C64.154 21.345 63.296 20.409 62.678 19.199C62.060 17.967 61.753 16.510 61.753 14.836C61.753 13.162 62.082 11.828 62.745 10.637C63.427 9.424 64.307 8.510 65.390 7.892C66.469 7.251 67.604 6.933 68.791 6.933C70.136 6.933 71.214 7.176 72.027 7.659C72.844 8.143 73.514 8.851 74.042 9.776C73.975 9.510 73.945 9.259 73.945 9.015C73.945 8.375 74.110 7.880 74.440 7.528C74.792 7.176 75.275 7.000 75.893 7.000C76.511 7.000 77.028 7.199 77.380 7.596C77.732 7.993 77.908 8.566 77.908 9.315C77.908 9.315 77.908 23.098 77.908 23.098C77.908 25.675 77.181 27.627 75.728 28.949C74.297 30.271 72.349 30.934 69.881 30.934C69.881 30.934 69.877 30.938 69.877 30.938ZM70.042 19.799C70.836 19.799 71.540 19.589 72.155 19.169C72.773 18.750 73.256 18.165 73.608 17.416C73.960 16.667 74.136 15.806 74.136 14.840C74.136 13.517 73.750 12.405 72.979 11.502C72.207 10.600 71.229 10.146 70.038 10.146C69.244 10.146 68.529 10.356 67.892 10.776C67.255 11.173 66.746 11.735 66.371 12.461C66.019 13.165 65.843 13.959 65.843 14.840C65.843 15.810 66.019 16.667 66.371 17.416C66.746 18.165 67.240 18.750 67.858 19.169C68.495 19.589 69.225 19.799 70.038 19.799C70.038 19.799 70.042 19.799 70.042 19.799ZM52.901 24.196C51.294 24.196 49.864 23.855 48.605 23.169C47.373 22.488 46.403 21.495 45.698 20.196C45.017 18.896 44.676 17.330 44.676 15.502C44.676 13.828 45.017 12.341 45.698 11.042C46.403 9.742 47.373 8.738 48.605 8.034C49.837 7.307 51.227 6.944 52.767 6.944C54.306 6.944 55.729 7.274 56.831 7.937C57.932 8.596 58.767 9.457 59.340 10.514C59.913 11.551 60.266 12.663 60.397 13.851C60.528 14.929 60.419 15.649 60.067 16.001C59.737 16.353 59.153 16.529 58.318 16.529C58.318 16.529 48.804 16.529 48.804 16.529C48.826 17.386 49.002 18.158 49.332 18.843C49.684 19.506 50.167 20.034 50.785 20.431C51.403 20.829 52.107 21.027 52.901 21.027C53.651 21.027 54.310 20.862 54.883 20.533C55.456 20.181 55.876 19.716 56.138 19.143C56.336 18.724 56.602 18.405 56.932 18.184C57.261 17.941 57.636 17.821 58.056 17.821C58.539 17.821 58.947 17.974 59.277 18.285C59.629 18.570 59.827 18.967 59.872 19.476C59.917 19.982 59.764 20.533 59.408 21.128C58.902 21.986 58.074 22.716 56.932 23.308C55.786 23.904 54.445 24.199 52.901 24.199C52.901 24.199 52.901 24.196 52.901 24.196ZM56.400 13.618C56.377 12.517 56.025 11.633 55.344 10.974C54.684 10.293 53.812 9.948 52.733 9.948C51.654 9.948 50.751 10.289 50.025 10.974C49.298 11.656 48.878 12.540 48.770 13.618C48.770 13.618 56.400 13.618 56.400 13.618ZM40.773 24.065C40.136 24.065 39.638 23.866 39.286 23.469C38.933 23.072 38.757 22.499 38.757 21.750C38.757 21.750 38.757 2.315 38.757 2.315C38.757 1.566 38.933 0.993 39.286 0.596C39.638 0.199 40.136 0.000 40.773 0.000C41.409 0.000 41.908 0.199 42.260 0.596C42.612 0.993 42.788 1.566 42.788 2.315C42.788 2.315 42.788 21.750 42.788 21.750C42.788 22.499 42.612 23.072 42.260 23.469C41.908 23.866 41.413 24.065 40.773 24.065ZM34.296 24.065C33.656 24.065 33.161 23.866 32.809 23.469C32.457 23.072 32.281 22.499 32.281 21.750C32.281 21.750 32.281 2.315 32.281 2.315C32.281 1.566 32.457 0.993 32.809 0.596C33.161 0.199 33.656 0.000 34.296 0.000C34.937 0.000 35.431 0.199 35.783 0.596C36.135 0.993 36.311 1.566 36.311 2.315C36.311 2.315 36.311 21.750 36.311 21.750C36.311 22.499 36.135 23.072 35.783 23.469C35.431 23.866 34.937 24.065 34.296 24.065ZM22.096 24.196C20.489 24.196 19.058 23.855 17.804 23.169C16.549 22.465 15.567 21.473 14.863 20.196C14.181 18.896 13.841 17.364 13.841 15.600C13.841 13.836 14.193 12.338 14.897 11.038C15.601 9.738 16.571 8.734 17.804 8.030C19.058 7.304 20.489 6.940 22.096 6.940C23.703 6.940 25.134 7.292 26.389 7.997C27.644 8.701 28.625 9.716 29.329 11.038C30.034 12.338 30.386 13.858 30.386 15.600C30.386 17.341 30.034 18.896 29.329 20.196C28.625 21.473 27.644 22.465 26.389 23.169C25.134 23.851 23.703 24.196 22.096 24.196ZM22.096 21.023C22.932 21.023 23.658 20.814 24.276 20.394C24.917 19.952 25.411 19.327 25.763 18.510C26.115 17.694 26.292 16.723 26.292 15.600C26.292 13.881 25.906 12.547 25.134 11.600C24.362 10.630 23.351 10.146 22.096 10.146C21.280 10.146 20.553 10.367 19.916 10.809C19.298 11.229 18.815 11.847 18.463 12.660C18.111 13.476 17.935 14.457 17.935 15.600C17.935 16.742 18.100 17.694 18.429 18.510C18.781 19.327 19.264 19.952 19.883 20.394C20.523 20.814 21.257 21.023 22.096 21.023ZM13.114 20.495C13.114 20.495 8.346 14.353 8.346 14.353C8.346 14.353 12.189 10.412 12.189 10.412C12.739 9.839 12.994 9.289 12.949 8.761C12.927 8.233 12.717 7.802 12.320 7.472C11.923 7.143 11.514 6.978 11.099 6.978C10.878 6.978 10.645 7.034 10.406 7.143C10.162 7.251 9.934 7.409 9.713 7.607C9.713 7.607 9.548 7.772 9.548 7.772C9.548 7.772 5.188 12.431 5.188 12.431C5.012 12.630 4.836 12.828 4.660 13.027C4.615 13.072 4.405 13.345 4.030 13.854C4.030 13.854 4.030 2.315 4.030 2.315C4.030 1.566 3.854 0.993 3.502 0.596C3.150 0.199 2.656 0.000 2.015 0.000C1.375 0.000 0.880 0.199 0.528 0.596C0.176 0.993 0.000 1.566 0.000 2.315C0.000 2.315 0.000 21.750 0.000 21.750C0.000 22.499 0.176 23.072 0.528 23.469C0.880 23.866 1.375 24.065 2.015 24.065C2.656 24.065 3.150 23.866 3.502 23.469C3.854 23.072 4.030 22.499 4.030 21.750C4.030 21.750 4.030 18.776 4.030 18.776C4.030 18.776 5.694 17.072 5.694 17.072C5.694 17.072 9.945 23.008 9.945 23.008C10.211 23.360 10.496 23.626 10.803 23.802C11.110 23.978 11.432 24.068 11.762 24.068C12.204 24.068 12.631 23.915 13.050 23.604C13.492 23.297 13.743 22.866 13.811 22.315C13.878 21.765 13.646 21.158 13.118 20.499C13.118 20.499 13.114 20.495 13.114 20.495Z" fill-rule="nonzero" fill="#77CC5B" />
+            </g>
+          </svg>
+
+          <svg class="rule" viewBox="0 0 1 40" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+            <path d="M0.000 0.000C0.000 0.000 0.000 40.000 0.000 40.000" vector-effect="non-scaling-stroke" fill="none" stroke="#227322" stroke-width="2" stroke-linecap="round" />
+          </svg>
+
+          <div class="nav-main">
+            <div class="nav-items" id="navItems"></div>
+            <div class="nav-end">
+              <div class="bell">
+                <div class="ico ico-24">
+                  <svg viewBox="0 0 17.48 20" preserveAspectRatio="none" style="left:13.5874%;top:8.33333%;width:72.8253%;height:83.3333%" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M14.739 6.000C14.739 4.409 14.107 2.883 12.982 1.757C11.856 0.632 10.330 0.000 8.739 0.000C7.148 0.000 5.622 0.632 4.496 1.757C3.371 2.883 2.739 4.409 2.739 6.000C2.739 9.090 1.960 11.206 1.089 12.605C0.354 13.786 -0.013 14.376 0.000 14.541C0.015 14.723 0.054 14.793 0.201 14.902C0.333 15.000 0.932 15.000 2.128 15.000C2.128 15.000 15.350 15.000 15.350 15.000C16.546 15.000 17.145 15.000 17.277 14.902C17.424 14.793 17.463 14.723 17.478 14.541C17.491 14.376 17.124 13.786 16.389 12.605C15.519 11.206 14.739 9.090 14.739 6.000ZM11.385 19.000C10.680 19.622 9.753 20.000 8.739 20.000C7.725 20.000 6.798 19.622 6.093 19.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="bell-badge">2</div>
+              </div>
+              <div class="me">S</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= PAGE HEADER ================= -->
+        <div class="head">
+          <div class="head-title">
+            <div class="ico ico-32">
+              <svg viewBox="0 0 24 23.97" preserveAspectRatio="none" style="left:12.5%;top:12.6016%;width:75%;height:74.8984%" xmlns="http://www.w3.org/2000/svg">
+                <path d="M24.000 20.767C24.000 20.767 24.000 21.834 24.000 21.834C24.000 22.581 24.000 22.954 23.855 23.239C23.727 23.490 23.523 23.694 23.272 23.822C22.987 23.967 22.613 23.967 21.867 23.967C21.867 23.967 2.133 23.967 2.133 23.967C1.387 23.967 1.013 23.967 0.728 23.822C0.477 23.694 0.273 23.490 0.145 23.239C-0.000 22.954 -0.000 22.581 0.000 21.834C0.000 21.834 0.000 20.767 0.000 20.767C0.000 20.021 0.000 19.647 0.145 19.362C0.273 19.111 0.477 18.907 0.728 18.779C1.013 18.634 1.387 18.634 2.133 18.634C2.133 18.634 21.867 18.634 21.867 18.634C22.613 18.634 22.987 18.634 23.272 18.779C23.523 18.907 23.727 19.111 23.855 19.362C24.000 19.647 24.000 20.021 24.000 20.767ZM24.000 4.345C24.000 4.345 24.000 5.834 24.000 5.834C24.000 6.581 24.000 6.954 23.855 7.239C23.727 7.490 23.523 7.694 23.272 7.822C22.987 7.967 22.613 7.967 21.867 7.967C21.867 7.967 2.133 7.967 2.133 7.967C1.387 7.967 1.013 7.967 0.728 7.822C0.477 7.694 0.273 7.490 0.145 7.239C-0.000 6.954 -0.000 6.581 0.000 5.834C0.000 5.834 0.000 4.345 0.000 4.345C0.000 3.735 0.000 3.430 0.108 3.178C0.204 2.955 0.358 2.763 0.554 2.622C0.776 2.462 1.074 2.395 1.671 2.263C1.671 2.263 11.537 0.070 11.537 0.070C11.710 0.032 11.796 0.013 11.884 0.005C11.961 -0.002 12.039 -0.002 12.116 0.005C12.204 0.013 12.290 0.032 12.463 0.070C12.463 0.070 22.329 2.263 22.329 2.263C22.926 2.395 23.224 2.462 23.446 2.622C23.642 2.763 23.796 2.955 23.892 3.178C24.000 3.430 24.000 3.735 24.000 4.345ZM2.667 7.967C2.667 7.967 2.667 18.634 2.667 18.634M8.667 7.967C8.667 7.967 8.667 18.634 8.667 18.634M15.333 7.967C15.333 7.967 15.333 18.634 15.333 18.634M21.333 7.967C21.333 7.967 21.333 18.634 21.333 18.634" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <div class="t">Colleges</div>
+          </div>
+
+          <div class="head-row">
+            <div class="scope" id="scope">
+              <div class="knob" id="scopeKnob"></div>
+              <div class="lab is-us" id="labUs">United States</div>
+              <div class="lab is-intl" id="labIntl">International</div>
+            </div>
+
+            <svg class="head-rule" viewBox="0 0 1 36.5" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+              <path d="M-0.000 0.000C-0.000 0.000 0.000 36.500 0.000 36.500" vector-effect="non-scaling-stroke" fill="none" stroke="#D0D4D1" stroke-width="2" stroke-linecap="round" />
+            </svg>
+
+            <div class="tabs-slot">
+              <div class="tabs" id="tabsUs"></div>
+              <div class="tabs" id="tabsIntl" style="visibility:hidden;opacity:0"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= SEARCH SCREEN — UNITED STATES ================= -->
+        <!-- Rail, search row, tooltip and the two card lanes are all dealt
+             from the tables at the bottom of the file. -->
+        <div class="screen" id="screenUs">
+          <div class="rail" id="railUs" style="top:185px;height:2642px"></div>
+        </div>
+
+        <!-- ================= SEARCH SCREEN — INTERNATIONAL ================= -->
+        <!-- Rail, search bar and the result cards are all dealt from the
+             tables at the bottom of the file. Hidden at rest — the scope
+             switch is the only way here. -->
+        <div class="screen" id="screenIntl" style="visibility:hidden;opacity:0">
+          <div class="rail" id="railIntl"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ======================================================================
+         ICONS — every glyph the page repeats, kept in one table so a row or a
+         filter can name one instead of carrying its own copy of the path.
+         ====================================================================== */
+      const ICON = {
+        chevron:
+          '<svg viewBox="0 0 12 6" style="left:25%;top:37.5%;width:50%;height:25%" xmlns="http://www.w3.org/2000/svg"><path d="M0.000 0.000C0.000 0.000 6.000 6.000 6.000 6.000C6.000 6.000 12.000 0.000 12.000 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        info:
+          '<svg viewBox="0 0 13.33 13.33" style="left:0;top:0;width:100%;height:100%" xmlns="http://www.w3.org/2000/svg"><circle cx="6.667" cy="6.667" r="6" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.333" /><path d="M6.667 9.333C6.667 9.333 6.667 6.667 6.667 6.667M6.667 4.000C6.667 4.000 6.673 4.000 6.673 4.000" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        heart:
+          '<svg viewBox="0 0 20 17.83" preserveAspectRatio="none" style="left:8.33333%;top:12.5%;width:83.3333%;height:74.3091%" xmlns="http://www.w3.org/2000/svg"><path d="M9.993 2.136C7.994 -0.202 4.660 -0.830 2.155 1.310C-0.350 3.450 -0.703 7.029 1.264 9.560C2.900 11.665 7.850 16.104 9.472 17.541C9.654 17.702 9.744 17.782 9.850 17.814C9.943 17.841 10.044 17.841 10.136 17.814C10.242 17.782 10.333 17.702 10.514 17.541C12.137 16.104 17.086 11.665 18.722 9.560C20.689 7.029 20.380 3.428 17.832 1.310C15.283 -0.808 11.993 -0.202 9.993 2.136Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        arrow:
+          '<svg viewBox="0 0 13.33 10" preserveAspectRatio="none" style="left:16.6667%;top:25%;width:66.6667%;height:50%" xmlns="http://www.w3.org/2000/svg"><path d="M0.000 5.000C0.000 5.000 13.333 5.000 13.333 5.000C13.333 5.000 8.333 0.000 8.333 0.000M13.333 5.000C13.333 5.000 8.333 10.000 8.333 10.000" vector-effect="non-scaling-stroke" fill="none" stroke="#227322" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        search:
+          '<svg viewBox="0 0 12 12" style="left:18.75%;top:18.75%;width:112.5%;height:112.5%" xmlns="http://www.w3.org/2000/svg"><path d="M12.000 12.000C12.000 12.000 9.100 9.100 9.100 9.100M10.667 5.333C10.667 8.279 8.279 10.667 5.333 10.667C2.388 10.667 0.000 8.279 0.000 5.333C0.000 2.388 2.388 0.000 5.333 0.000C8.279 0.000 10.667 2.388 10.667 5.333Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+
+        /* ---- tab strip ---- */
+        tabAll:
+          '<svg viewBox="0 0 12 12" style="left:12.5%;top:12.5%;width:75%;height:75%" xmlns="http://www.w3.org/2000/svg"><path d="M12.000 12.000C12.000 12.000 9.667 9.667 9.667 9.667M11.333 5.667C11.333 8.796 8.796 11.333 5.667 11.333C2.537 11.333 0.000 8.796 0.000 5.667C0.000 2.537 2.537 0.000 5.667 0.000C8.796 0.000 11.333 2.537 11.333 5.667Z" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        tabDiscover:
+          '<svg viewBox="0 0 13.33 13.33" style="left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M13.333 6.667C13.333 10.349 10.349 13.333 6.667 13.333C2.985 13.333 0.000 10.349 0.000 6.667C0.000 2.985 2.985 0.000 6.667 0.000C10.349 0.000 13.333 2.985 13.333 6.667ZM9.156 4.852C9.156 4.852 8.164 7.827 8.164 7.827C8.133 7.920 8.118 7.966 8.092 8.005C8.068 8.039 8.039 8.068 8.005 8.092C7.966 8.118 7.920 8.133 7.827 8.164C7.827 8.164 4.852 9.156 4.852 9.156C4.526 9.265 4.363 9.319 4.255 9.280C4.161 9.247 4.087 9.172 4.053 9.078C4.014 8.970 4.069 8.807 4.177 8.481C4.177 8.481 5.169 5.506 5.169 5.506C5.200 5.414 5.215 5.367 5.242 5.329C5.265 5.295 5.295 5.265 5.329 5.242C5.367 5.215 5.414 5.200 5.506 5.169C5.506 5.169 8.481 4.177 8.481 4.177C8.807 4.069 8.970 4.014 9.078 4.053C9.172 4.087 9.247 4.161 9.280 4.255C9.319 4.363 9.265 4.526 9.156 4.852Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        tabList:
+          '<svg viewBox="0 0 13.33 11.89" preserveAspectRatio="none" style="left:8.33333%;top:12.5%;width:83.3333%;height:74.3091%" xmlns="http://www.w3.org/2000/svg"><path d="M6.662 1.424C5.329 -0.134 3.106 -0.554 1.436 0.873C-0.234 2.300 -0.469 4.686 0.843 6.374C1.933 7.777 5.233 10.736 6.315 11.694C6.436 11.801 6.496 11.855 6.567 11.876C6.628 11.894 6.696 11.894 6.757 11.876C6.828 11.855 6.888 11.801 7.009 11.694C8.091 10.736 11.391 7.777 12.481 6.374C13.793 4.686 13.586 2.285 11.888 0.873C10.189 -0.539 7.995 -0.134 6.662 1.424Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+
+        /* ---- US result stats ---- */
+        reach:
+          '<svg viewBox="0 0 13.48 12" preserveAspectRatio="none" style="left:7.95434%;top:12.5%;width:84.2571%;height:75%" xmlns="http://www.w3.org/2000/svg"><path d="M12.727 2.000C12.727 3.105 11.832 4.000 10.727 4.000C9.623 4.000 8.727 3.105 8.727 2.000C8.727 0.895 9.623 0.000 10.727 0.000C11.832 0.000 12.727 0.895 12.727 2.000ZM11.394 12.000C11.394 12.000 1.430 12.000 1.430 12.000C0.770 12.000 0.441 12.000 0.261 11.863C0.105 11.743 0.010 11.561 0.000 11.365C-0.010 11.139 0.177 10.868 0.553 10.326C0.553 10.326 4.517 4.600 4.517 4.600C4.812 4.175 4.959 3.962 5.143 3.887C5.304 3.822 5.484 3.822 5.645 3.887C5.829 3.962 5.976 4.175 6.271 4.600C6.271 4.600 11.394 12.000 11.394 12.000C11.394 12.000 12.068 12.000 12.068 12.000C12.715 12.000 13.039 12.000 13.217 11.865C13.373 11.747 13.469 11.568 13.480 11.373C13.494 11.150 13.314 10.880 12.955 10.342C12.955 10.342 10.948 7.331 10.948 7.331C10.651 6.886 10.503 6.664 10.316 6.586C10.153 6.518 9.969 6.518 9.805 6.586C9.618 6.664 9.470 6.886 9.173 7.331C9.173 7.331 8.677 8.075 8.677 8.075" vector-effect="non-scaling-stroke" fill="none" stroke="#E54D00" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        target:
+          '<svg viewBox="0 0 13.33 13.33" style="left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M11.333 0.000C11.333 0.000 9.333 2.000 9.333 2.000C9.333 2.000 9.333 4.000 9.333 4.000C9.333 4.000 11.333 4.000 11.333 4.000C11.333 4.000 13.333 2.000 13.333 2.000C13.333 2.000 12.000 1.333 12.000 1.333C12.000 1.333 11.333 0.000 11.333 0.000ZM9.333 4.000C9.333 4.000 6.667 6.667 6.667 6.667M13.333 6.667C13.333 10.349 10.349 13.333 6.667 13.333C2.985 13.333 0.000 10.349 0.000 6.667C0.000 2.985 2.985 0.000 6.667 0.000M10.000 6.667C10.000 8.508 8.508 10.000 6.667 10.000C4.826 10.000 3.333 8.508 3.333 6.667C3.333 4.826 4.826 3.333 6.667 3.333" vector-effect="non-scaling-stroke" fill="none" stroke="#4588E5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        safety:
+          '<svg viewBox="0 0 10.67 13.2" preserveAspectRatio="none" style="left:16.6667%;top:8.61667%;width:66.6667%;height:82.4734%" xmlns="http://www.w3.org/2000/svg"><path d="M3.333 6.288C3.333 6.288 4.667 7.621 4.667 7.621C4.667 7.621 7.667 4.621 7.667 4.621M5.799 13.031C7.097 12.274 10.667 9.894 10.667 6.621C10.667 6.621 10.667 3.433 10.667 3.433C10.667 2.900 10.667 2.634 10.579 2.404C10.502 2.202 10.377 2.022 10.215 1.878C10.031 1.716 9.781 1.623 9.282 1.436C9.282 1.436 5.708 0.095 5.708 0.095C5.569 0.043 5.500 0.017 5.429 0.007C5.365 -0.002 5.301 -0.002 5.238 0.007C5.167 0.017 5.097 0.043 4.959 0.095C4.959 0.095 1.384 1.436 1.384 1.436C0.885 1.623 0.636 1.716 0.452 1.878C0.289 2.022 0.164 2.202 0.087 2.404C0.000 2.634 0.000 2.900 0.000 3.433C0.000 3.433 0.000 6.621 0.000 6.621C0.000 9.894 3.569 12.274 4.868 13.031C5.016 13.117 5.089 13.160 5.194 13.183C5.274 13.200 5.392 13.200 5.473 13.183C5.577 13.160 5.651 13.117 5.799 13.031Z" vector-effect="non-scaling-stroke" fill="none" stroke="#227322" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        banknote:
+          '<svg viewBox="0 0 13.33 10.67" preserveAspectRatio="none" style="left:8.33333%;top:16.6667%;width:83.3333%;height:66.6667%" xmlns="http://www.w3.org/2000/svg"><path d="M13.333 1.108C13.333 1.108 13.333 8.274 13.333 8.274C13.333 8.880 13.333 9.183 13.242 9.339C13.150 9.497 13.061 9.571 12.888 9.631C12.718 9.691 12.375 9.625 11.688 9.493C11.208 9.401 10.638 9.333 10.000 9.333C8.000 9.333 6.000 10.667 3.333 10.667C1.701 10.667 0.818 10.417 0.379 10.223C0.320 10.197 0.291 10.184 0.206 10.104C0.156 10.055 0.063 9.914 0.040 9.848C-0.000 9.738 -0.000 9.678 0.000 9.558C0.000 9.558 0.000 2.393 0.000 2.393C0.000 1.787 0.000 1.484 0.091 1.328C0.183 1.170 0.272 1.096 0.445 1.035C0.615 0.975 0.959 1.041 1.645 1.173C2.126 1.266 2.696 1.333 3.333 1.333C5.333 1.333 7.333 0.000 10.000 0.000C11.632 0.000 12.515 0.250 12.955 0.444C13.013 0.469 13.043 0.482 13.127 0.563C13.178 0.611 13.270 0.753 13.294 0.819C13.333 0.928 13.333 0.988 13.333 1.108ZM8.333 5.333C8.333 6.254 7.587 7.000 6.667 7.000C5.746 7.000 5.000 6.254 5.000 5.333C5.000 4.413 5.746 3.667 6.667 3.667C7.587 3.667 8.333 4.413 8.333 5.333ZM2.667 4.667C2.667 4.667 2.667 7.333 2.667 7.333M10.667 3.333C10.667 3.333 10.667 6.000 10.667 6.000" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        admit:
+          '<svg viewBox="0 0 9.33 13.33" preserveAspectRatio="none" style="left:20.8333%;top:8.33333%;width:58.3333%;height:83.3334%" xmlns="http://www.w3.org/2000/svg"><path d="M9.333 4.667C9.333 7.244 7.244 9.333 4.667 9.333C2.089 9.333 0.000 7.244 0.000 4.667C0.000 2.089 2.089 0.000 4.667 0.000C7.244 0.000 9.333 2.089 9.333 4.667ZM1.978 8.481C1.978 8.481 1.333 13.333 1.333 13.333C1.333 13.333 4.392 11.498 4.392 11.498C4.492 11.438 4.542 11.408 4.595 11.396C4.642 11.386 4.691 11.386 4.738 11.396C4.791 11.408 4.841 11.438 4.941 11.498C4.941 11.498 8.000 13.333 8.000 13.333C8.000 13.333 7.356 8.481 7.356 8.481" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        calendar:
+          '<svg viewBox="0 0 12 13.33" preserveAspectRatio="none" style="left:12.5%;top:8.33333%;width:75%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M12.000 5.333C12.000 5.333 0.000 5.333 0.000 5.333M3.200 1.333C3.200 1.333 8.800 1.333 8.800 1.333C9.920 1.333 10.480 1.333 10.908 1.551C11.284 1.743 11.590 2.049 11.782 2.425C12.000 2.853 12.000 3.413 12.000 4.533C12.000 4.533 12.000 10.133 12.000 10.133C12.000 11.253 12.000 11.813 11.782 12.241C11.590 12.618 11.284 12.924 10.908 13.115C10.480 13.333 9.920 13.333 8.800 13.333C8.800 13.333 3.200 13.333 3.200 13.333C2.080 13.333 1.520 13.333 1.092 13.115C0.716 12.924 0.410 12.618 0.218 12.241C0.000 11.813 0.000 11.253 0.000 10.133C0.000 10.133 0.000 4.533 0.000 4.533C0.000 3.413 0.000 2.853 0.218 2.425C0.410 2.049 0.716 1.743 1.092 1.551C1.520 1.333 2.080 1.333 3.200 1.333ZM8.667 0.000C8.667 0.000 8.667 2.667 8.667 2.667M3.333 0.000C3.333 0.000 3.333 2.667 3.333 2.667" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        chances:
+          '<svg viewBox="0 0 13.33 13.33" style="left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M10.601 1.999C10.738 2.331 11.002 2.595 11.333 2.733C11.333 2.733 12.497 3.215 12.497 3.215C12.829 3.352 13.093 3.616 13.230 3.948C13.368 4.280 13.368 4.653 13.230 4.985C13.230 4.985 12.749 6.148 12.749 6.148C12.611 6.480 12.611 6.854 12.749 7.186C12.749 7.186 13.230 8.348 13.230 8.348C13.298 8.512 13.333 8.689 13.333 8.867C13.333 9.045 13.298 9.221 13.230 9.385C13.162 9.550 13.062 9.699 12.936 9.825C12.810 9.951 12.661 10.051 12.496 10.119C12.496 10.119 11.334 10.601 11.334 10.601C11.002 10.738 10.738 11.001 10.600 11.333C10.600 11.333 10.118 12.497 10.118 12.497C9.980 12.829 9.717 13.093 9.385 13.230C9.053 13.368 8.680 13.368 8.347 13.230C8.347 13.230 7.185 12.748 7.185 12.748C6.853 12.611 6.480 12.612 6.148 12.749C6.148 12.749 4.985 13.231 4.985 13.231C4.653 13.368 4.280 13.368 3.948 13.230C3.616 13.093 3.353 12.829 3.215 12.498C3.215 12.498 2.733 11.334 2.733 11.334C2.596 11.002 2.332 10.738 2.001 10.600C2.001 10.600 0.837 10.118 0.837 10.118C0.505 9.981 0.242 9.717 0.104 9.385C-0.034 9.053 -0.034 8.680 0.103 8.348C0.103 8.348 0.585 7.186 0.585 7.186C0.722 6.854 0.722 6.481 0.584 6.149C0.584 6.149 0.103 4.985 0.103 4.985C0.035 4.820 0.000 4.644 0.000 4.466C-0.000 4.288 0.035 4.111 0.103 3.947C0.171 3.782 0.271 3.633 0.397 3.507C0.523 3.381 0.672 3.281 0.837 3.213C0.837 3.213 2.000 2.732 2.000 2.732C2.331 2.595 2.595 2.331 2.733 2.000C2.733 2.000 3.215 0.837 3.215 0.837C3.352 0.504 3.616 0.241 3.948 0.103C4.280 -0.034 4.653 -0.034 4.985 0.103C4.985 0.103 6.148 0.585 6.148 0.585C6.480 0.722 6.853 0.722 7.185 0.584C7.185 0.584 8.349 0.104 8.349 0.104C8.681 -0.034 9.054 -0.034 9.386 0.104C9.718 0.241 9.981 0.505 10.119 0.837C10.119 0.837 10.601 2.001 10.601 2.001C10.601 2.001 10.601 1.999 10.601 1.999ZM5.000 4.667C5.000 4.851 4.851 5.000 4.667 5.000C4.483 5.000 4.333 4.851 4.333 4.667C4.333 4.483 4.483 4.333 4.667 4.333C4.851 4.333 5.000 4.483 5.000 4.667ZM9.000 8.667C9.000 8.851 8.851 9.000 8.667 9.000C8.483 9.000 8.333 8.851 8.333 8.667C8.333 8.483 8.483 8.333 8.667 8.333C8.851 8.333 9.000 8.483 9.000 8.667ZM9.333 4.000C9.333 4.000 4.000 9.333 4.000 9.333" vector-effect="non-scaling-stroke" fill="none" stroke="#227322" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        favLarge:
+          '<svg viewBox="0 0 16.67 14.86" preserveAspectRatio="none" style="left:8.33333%;top:12.5%;width:83.3333%;height:74.3091%" xmlns="http://www.w3.org/2000/svg"><path d="M8.328 1.780C6.661 -0.168 3.883 -0.692 1.796 1.092C-0.292 2.875 -0.586 5.857 1.053 7.967C2.417 9.721 6.541 13.420 7.893 14.617C8.045 14.751 8.120 14.818 8.209 14.845C8.286 14.868 8.370 14.868 8.447 14.845C8.535 14.818 8.611 14.751 8.762 14.617C10.114 13.420 14.239 9.721 15.602 7.967C17.241 5.857 16.983 2.857 14.860 1.092C12.736 -0.673 9.994 -0.168 8.328 1.780Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        verified:
+          '<svg viewBox="0 0 11.67 12" preserveAspectRatio="none" style="left:0;top:0;width:11.67px;height:12px" xmlns="http://www.w3.org/2000/svg"><path d="M5.833 0.000L7.508 1.843L9.958 1.757L9.875 4.278L11.667 6.000L9.875 7.722L9.958 10.243L7.508 10.157L5.833 12.000L4.159 10.157L1.709 10.243L1.791 7.722L0.000 6.000L1.791 4.278L1.709 1.757L4.159 1.843Z" fill-rule="nonzero" fill="#4588E5" /><path transform="matrix(1 0 0 1 4 4.667)" d="M3.879 0.000C3.879 0.000 1.212 2.667 1.212 2.667C1.212 2.667 0.000 1.455 0.000 1.455" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+
+        /* ---- US rail extras ---- */
+        tick:
+          '<svg viewBox="0 0 16.67 16.67" style="left:0;top:0;width:16.67px;height:16.67px" xmlns="http://www.w3.org/2000/svg"><path transform="matrix(1 0 0 1 3.333 5)" d="M13.333 0.000C13.333 0.000 4.167 9.167 4.167 9.167C4.167 9.167 0.000 5.000 0.000 5.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.667" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        bloom:
+          '<svg viewBox="0 0 32 32" style="left:0;top:0;width:32px;height:32px" xmlns="http://www.w3.org/2000/svg"><path d="M16.000 0.000L19.520 2.863L24.000 2.144L25.617 6.383L29.856 8.000L29.137 12.480L32.000 16.000L29.137 19.520L29.856 24.000L25.617 25.617L24.000 29.856L19.520 29.137L16.000 32.000L12.480 29.137L8.000 29.856L6.383 25.617L2.144 24.000L2.863 19.520L0.000 16.000L2.863 12.480L2.144 8.000L6.383 6.383L8.000 2.144L12.480 2.863Z" fill-rule="nonzero" fill="#F23D97" /><path transform="matrix(1 0 0 1 8 8)" d="M8.000 0.000L9.697 6.303L16.000 8.000L9.697 9.697L8.000 16.000L6.303 9.697L0.000 8.000L6.303 6.303Z" fill-rule="nonzero" fill="#F2EFE5" /></svg>',
+        goArrow:
+          '<svg viewBox="0 0 10.67 8" style="position:absolute;left:8px;top:10px;width:16px;height:12px" xmlns="http://www.w3.org/2000/svg"><path d="M0.000 4.000C0.000 4.000 10.667 4.000 10.667 4.000C10.667 4.000 6.667 0.000 6.667 0.000M10.667 4.000C10.667 4.000 6.667 8.000 6.667 8.000" vector-effect="non-scaling-stroke" fill="none" stroke="#77CC5B" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        sparkle:
+          '<svg viewBox="0 0 24 24" style="left:0;top:0;width:24px;height:24px" xmlns="http://www.w3.org/2000/svg"><path transform="matrix(1 0 0 1 3 3)" d="M18.000 18.000C18.000 18.000 14.500 14.500 14.500 14.500M17.000 8.500C17.000 13.194 13.194 17.000 8.500 17.000C3.806 17.000 0.000 13.194 0.000 8.500C0.000 3.806 3.806 0.000 8.500 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(242 61 151 / 65%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><path transform="matrix(1 0 0 1 12 1)" d="M5.467 1.213C5.467 1.213 6.006 2.616 6.006 2.616C6.147 2.982 6.217 3.165 6.327 3.320C6.424 3.456 6.544 3.576 6.680 3.673C6.835 3.783 7.018 3.853 7.384 3.994C7.384 3.994 8.787 4.533 8.787 4.533C8.980 4.608 9.107 4.793 9.107 5.000C9.107 5.207 8.980 5.392 8.787 5.467C8.787 5.467 7.384 6.006 7.384 6.006C7.018 6.147 6.835 6.217 6.680 6.327C6.544 6.424 6.424 6.544 6.327 6.680C6.217 6.835 6.147 7.018 6.006 7.384C6.006 7.384 5.467 8.787 5.467 8.787C5.392 8.980 5.207 9.107 5.000 9.107C4.793 9.107 4.608 8.980 4.533 8.787C4.533 8.787 3.994 7.384 3.994 7.384C3.853 7.018 3.783 6.835 3.673 6.680C3.576 6.544 3.456 6.424 3.320 6.327C3.165 6.217 2.982 6.147 2.616 6.006C2.616 6.006 1.213 5.467 1.213 5.467C1.020 5.392 0.893 5.207 0.893 5.000C0.893 4.793 1.020 4.608 1.213 4.533C1.213 4.533 2.616 3.994 2.616 3.994C2.982 3.853 3.165 3.783 3.320 3.673C3.456 3.576 3.576 3.456 3.673 3.320C3.783 3.165 3.853 2.982 3.994 2.616C3.994 2.616 4.533 1.213 4.533 1.213C4.608 1.020 4.793 0.893 5.000 0.893C5.207 0.893 5.392 1.020 5.467 1.213Z" fill-rule="nonzero" fill="#F23D97" /></svg>',
+
+        /* ---- international result stats ---- */
+        ielts:
+          '<svg viewBox="0 0 11.33 13.33" preserveAspectRatio="none" style="left:16.6667%;top:8.33333%;width:70.8333%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M5.333 13.333C5.333 13.333 3.200 13.333 3.200 13.333C2.080 13.333 1.520 13.333 1.092 13.115C0.716 12.924 0.410 12.618 0.218 12.241C0.000 11.813 0.000 11.253 0.000 10.133C0.000 10.133 0.000 3.200 0.000 3.200C0.000 2.080 0.000 1.520 0.218 1.092C0.410 0.716 0.716 0.410 1.092 0.218C1.520 0.000 2.080 0.000 3.200 0.000C3.200 0.000 7.467 0.000 7.467 0.000C8.587 0.000 9.147 0.000 9.575 0.218C9.951 0.410 10.257 0.716 10.449 1.092C10.667 1.520 10.667 2.080 10.667 3.200C10.667 3.200 10.667 7.000 10.667 7.000M6.667 6.000C6.667 6.000 2.667 6.000 2.667 6.000M4.000 8.667C4.000 8.667 2.667 8.667 2.667 8.667M8.000 3.333C8.000 3.333 2.667 3.333 2.667 3.333M7.000 11.333C7.000 11.333 8.333 12.667 8.333 12.667C8.333 12.667 11.333 9.667 11.333 9.667" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        pound:
+          '<svg viewBox="0 0 7.33 11.33" preserveAspectRatio="none" style="left:27.0833%;top:14.5833%;width:45.8333%;height:70.8332%" xmlns="http://www.w3.org/2000/svg"><path d="M7.333 11.333C7.333 11.333 0.000 11.333 0.000 11.333C0.000 11.333 2.333 9.494 2.333 6.667C2.333 4.782 0.943 4.107 0.922 2.537C0.924 -0.573 4.667 -0.407 5.968 0.828M0.000 6.667C0.000 6.667 5.667 6.667 5.667 6.667" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        satisfaction:
+          '<svg viewBox="0 0 12.57 11.98" preserveAspectRatio="none" style="left:10.7258%;top:10.9568%;width:78.5483%;height:74.8865%" xmlns="http://www.w3.org/2000/svg"><path d="M6.762 0.549C6.762 0.549 8.220 3.502 8.220 3.502C8.265 3.594 8.288 3.640 8.321 3.676C8.350 3.708 8.386 3.733 8.425 3.751C8.469 3.772 8.520 3.779 8.621 3.794C8.621 3.794 11.882 4.271 11.882 4.271C12.225 4.321 12.397 4.346 12.476 4.430C12.546 4.503 12.578 4.603 12.565 4.703C12.550 4.817 12.425 4.938 12.177 5.180C12.177 5.180 9.818 7.478 9.818 7.478C9.745 7.549 9.708 7.585 9.684 7.628C9.663 7.666 9.650 7.707 9.644 7.750C9.639 7.798 9.647 7.849 9.665 7.950C9.665 7.950 10.221 11.195 10.221 11.195C10.280 11.537 10.309 11.708 10.254 11.810C10.206 11.898 10.121 11.960 10.022 11.979C9.908 12.000 9.755 11.919 9.447 11.757C9.447 11.757 6.532 10.224 6.532 10.224C6.441 10.176 6.396 10.152 6.348 10.143C6.306 10.135 6.262 10.135 6.220 10.143C6.172 10.152 6.126 10.176 6.036 10.224C6.036 10.224 3.120 11.757 3.120 11.757C2.813 11.919 2.659 12.000 2.546 11.979C2.447 11.960 2.362 11.898 2.314 11.810C2.259 11.708 2.288 11.537 2.347 11.195C2.347 11.195 2.903 7.950 2.903 7.950C2.920 7.849 2.929 7.798 2.923 7.750C2.918 7.707 2.905 7.666 2.884 7.628C2.860 7.585 2.823 7.549 2.750 7.478C2.750 7.478 0.391 5.180 0.391 5.180C0.142 4.938 0.018 4.817 0.003 4.703C-0.010 4.603 0.022 4.503 0.091 4.430C0.171 4.346 0.343 4.321 0.686 4.271C0.686 4.271 3.947 3.794 3.947 3.794C4.048 3.779 4.099 3.772 4.143 3.751C4.182 3.733 4.217 3.708 4.247 3.676C4.280 3.640 4.302 3.594 4.348 3.502C4.348 3.502 5.806 0.549 5.806 0.549C5.959 0.238 6.036 0.082 6.140 0.032C6.231 -0.011 6.337 -0.011 6.427 0.032C6.532 0.082 6.608 0.238 6.762 0.549Z" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        acceptance:
+          '<svg viewBox="0 0 10 13.33" preserveAspectRatio="none" style="left:18.75%;top:8.33333%;width:62.5%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M10.000 5.000C10.000 7.761 7.761 10.000 5.000 10.000C2.239 10.000 0.000 7.761 0.000 5.000C0.000 2.239 2.239 0.000 5.000 0.000C7.761 0.000 10.000 2.239 10.000 5.000ZM1.667 8.727C1.667 8.727 1.667 13.333 1.667 13.333C1.667 13.333 4.802 12.079 4.802 12.079C4.875 12.050 4.912 12.035 4.949 12.030C4.983 12.024 5.017 12.024 5.051 12.030C5.088 12.035 5.125 12.050 5.198 12.079C5.198 12.079 8.333 13.333 8.333 13.333C8.333 13.333 8.333 8.727 8.333 8.727" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        dollar:
+          '<svg viewBox="0 0 8 13.33" preserveAspectRatio="none" style="left:25%;top:8.33333%;width:50%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M8.000 4.000C8.000 2.527 6.806 1.333 5.333 1.333C5.333 1.333 2.667 1.333 2.667 1.333C1.194 1.333 0.000 2.527 0.000 4.000C0.000 5.473 1.194 6.667 2.667 6.667C2.667 6.667 5.333 6.667 5.333 6.667C6.806 6.667 8.000 7.861 8.000 9.333C8.000 10.806 6.806 12.000 5.333 12.000C5.333 12.000 2.667 12.000 2.667 12.000C1.194 12.000 0.000 10.806 0.000 9.333M4.000 0.000C4.000 0.000 4.000 13.333 4.000 13.333" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+        go:
+          '<svg viewBox="0 0 13.33 10" preserveAspectRatio="none" style="left:16.6667%;top:25%;width:66.6667%;height:50%" xmlns="http://www.w3.org/2000/svg"><path d="M0.000 5.000C0.000 5.000 13.333 5.000 13.333 5.000C13.333 5.000 8.333 0.000 8.333 0.000M13.333 5.000C13.333 5.000 8.333 10.000 8.333 10.000" vector-effect="non-scaling-stroke" fill="none" stroke="#227322" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>',
+      };
+
+      const ico = (name, cls) => '<div class="ico ' + (cls || 'ico-16') + '">' + ICON[name] + '</div>';
+
+      /* Union Jack and Maple Leaf composites — rectangular, not the square
+         .ico slot, so they're kept whole rather than built from the table. */
+      const FLAG_UK =
+        '<div class="flag-uk"><svg viewBox="0 0 24.75 18" width="24.75" height="18" xmlns="http://www.w3.org/2000/svg" style="display:block">' +
+          '<path d="M2.633 0.000C2.633 0.000 0.000 0.000 0.000 0.000C0.000 0.000 0.000 3.000 0.000 3.000C0.000 3.000 22.103 18.000 22.103 18.000C22.103 18.000 24.750 18.000 24.750 18.000C24.750 18.000 24.750 15.000 24.750 15.000C24.750 15.000 2.633 0.000 2.633 0.000Z" fill-rule="evenodd" fill="#FFFFFF" />' +
+          '<path d="M24.750 16.243C24.750 16.243 0.878 0.000 0.878 0.000C0.878 0.000 0.000 0.000 0.000 0.000C0.000 0.000 0.000 1.741 0.000 1.741C0.000 1.741 23.892 18.000 23.892 18.000C23.892 18.000 24.750 18.000 24.750 18.000C24.750 18.000 24.750 16.243 24.750 16.243Z" fill-rule="nonzero" fill="#F93939" />' +
+          '<path d="M22.393 0.000C22.393 0.000 24.750 0.000 24.750 0.000C24.750 0.000 24.750 3.000 24.750 3.000C24.750 3.000 9.440 12.994 2.357 18.000C2.357 18.000 0.000 18.000 0.000 18.000C0.000 18.000 0.000 15.000 0.000 15.000C0.000 15.000 22.393 0.000 22.393 0.000Z" fill-rule="evenodd" fill="#FFFFFF" />' +
+          '<path d="M23.951 0.000C23.951 0.000 24.750 0.000 24.750 0.000C24.750 0.000 24.750 1.754 24.750 1.754C24.750 1.754 0.878 18.000 0.878 18.000C0.878 18.000 0.000 18.000 0.000 18.000C0.000 18.000 0.000 16.257 0.000 16.257C0.000 16.257 23.951 0.000 23.951 0.000Z" fill-rule="nonzero" fill="#F93939" />' +
+          '<path d="M9.001 0.000C9.001 0.000 15.770 0.000 15.770 0.000C15.770 0.000 15.770 5.552 15.770 5.552C15.770 5.552 24.750 5.552 24.750 5.552C24.750 5.552 24.750 12.444 24.750 12.444C24.750 12.444 15.770 12.444 15.770 12.444C15.770 12.444 15.770 18.000 15.770 18.000C15.770 18.000 9.001 18.000 9.001 18.000C9.001 18.000 9.001 12.444 9.001 12.444C9.001 12.444 0.000 12.444 0.000 12.444C0.000 12.444 0.000 5.552 0.000 5.552C0.000 5.552 9.001 5.552 9.001 5.552C9.001 5.552 9.001 0.000 9.001 0.000Z" fill-rule="evenodd" fill="#FFFFFF" />' +
+          '<path d="M10.421 0.000C10.421 0.000 14.329 0.000 14.329 0.000C14.329 0.000 14.329 6.923 14.329 6.923C14.329 6.923 24.750 6.923 24.750 6.923C24.750 6.923 24.750 11.077 24.750 11.077C24.750 11.077 14.329 11.077 14.329 11.077C14.329 11.077 14.329 18.000 14.329 18.000C14.329 18.000 10.421 18.000 10.421 18.000C10.421 18.000 10.421 11.077 10.421 11.077C10.421 11.077 0.000 11.077 0.000 11.077C0.000 11.077 0.000 6.923 0.000 6.923C0.000 6.923 10.421 6.923 10.421 6.923C10.421 6.923 10.421 0.000 10.421 0.000Z" fill-rule="evenodd" fill="#F93939" />' +
+        '</svg></div>';
+      const FLAG_CA =
+        '<div class="flag-ca">' +
+          '<svg viewBox="0 0 8 8" width="8" height="8" style="position:absolute;left:7px;top:4px" xmlns="http://www.w3.org/2000/svg"><path d="M3.765 8.000C3.765 8.000 4.235 8.000 4.235 8.000C4.235 8.000 4.118 6.270 4.118 6.270C4.162 6.153 4.211 6.125 4.353 6.162C4.353 6.162 6.118 6.378 6.118 6.378C6.118 6.378 5.882 5.946 5.882 5.730C5.882 5.514 8.000 4.108 8.000 4.108C8.000 4.108 7.529 4.000 7.412 3.892C7.294 3.784 7.882 2.595 7.882 2.595C7.882 2.595 6.706 3.027 6.588 2.919C6.471 2.811 6.353 2.378 6.353 2.378C6.353 2.378 5.294 3.459 5.176 3.351C5.059 3.243 5.647 0.973 5.647 0.973C5.647 0.973 4.824 1.405 4.706 1.405C4.588 1.405 4.000 0.000 4.000 0.000C4.000 0.000 3.412 1.405 3.176 1.405C2.941 1.405 2.353 0.973 2.353 0.973C2.353 0.973 3.059 3.351 2.824 3.351C2.588 3.351 1.647 2.378 1.647 2.378C1.647 2.378 1.510 2.811 1.412 2.919C1.313 3.027 0.118 2.595 0.118 2.595C0.118 2.595 0.706 3.784 0.588 3.892C0.471 4.000 0.000 4.108 0.000 4.108C0.000 4.108 2.118 5.514 2.118 5.730C2.118 5.946 1.765 6.378 1.765 6.378C1.765 6.378 3.647 6.162 3.647 6.162C3.828 6.155 3.876 6.179 3.882 6.270C3.882 6.270 3.765 8.000 3.765 8.000Z" fill-rule="nonzero" fill="#F93939" /></svg>' +
+          '<div style="position:absolute;left:17px;top:0;width:5px;height:16px;background:#F93939"></div>' +
+          '<div style="position:absolute;left:0;top:0;width:5px;height:16px;background:#F93939"></div>' +
+        '</div>';
+
+      /* ======================================================================
+         APP RAIL ITEMS — shared by both markets, Colleges on.
+         ====================================================================== */
+      const NAV = [
+        { t: 'Home', on: false, home: true, svg: '<svg viewBox="0 0 13.5 14.05" preserveAspectRatio="none" style="left:12.5%;top:9.44526%;width:75%;height:78.0547%" xmlns="http://www.w3.org/2000/svg"><path d="M13.500 6.224C13.500 6.224 13.500 11.650 13.500 11.650C13.500 12.490 13.500 12.910 13.337 13.231C13.193 13.513 12.963 13.743 12.681 13.886C12.360 14.050 11.940 14.050 11.100 14.050C11.100 14.050 2.400 14.050 2.400 14.050C1.560 14.050 1.140 14.050 0.819 13.886C0.537 13.743 0.307 13.513 0.163 13.231C0.000 12.910 0.000 12.490 0.000 11.650C0.000 11.650 0.000 6.224 0.000 6.224C0.000 5.793 0.000 5.578 0.056 5.379C0.105 5.203 0.186 5.038 0.294 4.892C0.417 4.726 0.587 4.594 0.927 4.329C0.927 4.329 6.013 0.373 6.013 0.373C6.277 0.168 6.409 0.065 6.554 0.026C6.682 -0.009 6.818 -0.009 6.946 0.026C7.091 0.065 7.223 0.168 7.487 0.373C7.487 0.373 12.573 4.329 12.573 4.329C12.913 4.594 13.083 4.726 13.206 4.892C13.314 5.038 13.395 5.203 13.444 5.379C13.500 5.578 13.500 5.793 13.500 6.224ZM9.655 8.800C9.322 10.094 8.148 11.050 6.750 11.050C5.352 11.050 4.178 10.094 3.845 8.800" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>' },
+        { t: 'Colleges', on: true, svg: '<svg viewBox="0 0 13.5 13.48" preserveAspectRatio="none" style="left:12.5%;top:12.6016%;width:75%;height:74.8984%" xmlns="http://www.w3.org/2000/svg"><path d="M13.500 11.682C13.500 11.682 13.500 12.282 13.500 12.282C13.500 12.702 13.500 12.912 13.418 13.072C13.346 13.213 13.232 13.328 13.090 13.400C12.930 13.482 12.720 13.482 12.300 13.482C12.300 13.482 1.200 13.482 1.200 13.482C0.780 13.482 0.570 13.482 0.410 13.400C0.268 13.328 0.154 13.213 0.082 13.072C-0.000 12.912 -0.000 12.702 0.000 12.282C0.000 12.282 0.000 11.682 0.000 11.682C0.000 11.262 0.000 11.052 0.082 10.891C0.154 10.750 0.268 10.635 0.410 10.563C0.570 10.482 0.780 10.482 1.200 10.482C1.200 10.482 12.300 10.482 12.300 10.482C12.720 10.482 12.930 10.482 13.090 10.563C13.232 10.635 13.346 10.750 13.418 10.891C13.500 11.052 13.500 11.262 13.500 11.682ZM13.500 2.444C13.500 2.444 13.500 3.282 13.500 3.282C13.500 3.702 13.500 3.912 13.418 4.072C13.346 4.213 13.232 4.328 13.090 4.400C12.930 4.482 12.720 4.482 12.300 4.482C12.300 4.482 1.200 4.482 1.200 4.482C0.780 4.482 0.570 4.482 0.410 4.400C0.268 4.328 0.154 4.213 0.082 4.072C-0.000 3.912 -0.000 3.702 0.000 3.282C0.000 3.282 0.000 2.444 0.000 2.444C0.000 2.101 0.000 1.929 0.061 1.787C0.115 1.662 0.201 1.554 0.312 1.475C0.437 1.385 0.604 1.347 0.940 1.273C0.940 1.273 6.490 0.040 6.490 0.040C6.587 0.018 6.635 0.007 6.684 0.003C6.728 -0.001 6.772 -0.001 6.816 0.003C6.865 0.007 6.913 0.018 7.010 0.040C7.010 0.040 12.560 1.273 12.560 1.273C12.896 1.347 13.063 1.385 13.188 1.475C13.299 1.554 13.385 1.662 13.439 1.787C13.500 1.929 13.500 2.101 13.500 2.444ZM1.500 4.482C1.500 4.482 1.500 10.482 1.500 10.482M4.875 4.482C4.875 4.482 4.875 10.482 4.875 10.482M8.625 4.482C8.625 4.482 8.625 10.482 8.625 10.482M12.000 4.482C12.000 4.482 12.000 10.482 12.000 10.482" vector-effect="non-scaling-stroke" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>' },
+        { t: 'Essays', on: false, svg: '<svg viewBox="0 0 14.5 14.5" style="left:10.4165%;top:9.04821%;width:80.5352%;height:80.5351%" xmlns="http://www.w3.org/2000/svg"><path d="M2.415 9.081C2.415 9.081 10.875 0.621 10.875 0.621C11.703 -0.207 13.047 -0.207 13.875 0.621C14.703 1.450 14.703 2.793 13.875 3.621C13.875 3.621 5.415 12.081 5.415 12.081C5.214 12.283 5.113 12.384 5.001 12.470C4.902 12.547 4.796 12.616 4.686 12.675C4.561 12.742 4.428 12.793 4.162 12.896C4.162 12.896 0.000 14.496 0.000 14.496C0.000 14.496 1.601 10.334 1.601 10.334C1.703 10.068 1.754 9.935 1.821 9.811C1.881 9.700 1.949 9.594 2.026 9.495C2.113 9.384 2.214 9.283 2.415 9.081ZM2.528 10.274C2.528 10.274 4.222 11.968 4.222 11.968C4.440 12.186 4.549 12.295 4.570 12.408C4.589 12.507 4.567 12.610 4.510 12.692C4.444 12.787 4.300 12.842 4.013 12.953C4.013 12.953 0.000 14.496 0.000 14.496C0.000 14.496 1.544 10.483 1.544 10.483C1.654 10.196 1.709 10.052 1.804 9.986C1.887 9.929 1.989 9.907 2.088 9.926C2.201 9.948 2.310 10.057 2.528 10.274Z" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>' },
+        { t: 'Scholarships', on: false, svg: '<svg viewBox="0 0 15 12" style="left:8.33333%;top:16.6667%;width:83.3333%;height:66.6667%" xmlns="http://www.w3.org/2000/svg"><path d="M15.000 1.247C15.000 1.247 15.000 9.308 15.000 9.308C15.000 9.990 15.000 10.331 14.898 10.506C14.794 10.684 14.694 10.767 14.499 10.835C14.308 10.903 13.921 10.829 13.149 10.680C12.609 10.576 11.967 10.500 11.250 10.500C9.000 10.500 6.750 12.000 3.750 12.000C1.913 12.000 0.920 11.719 0.426 11.501C0.360 11.472 0.327 11.457 0.232 11.367C0.175 11.312 0.071 11.153 0.045 11.079C-0.000 10.955 -0.000 10.888 0.000 10.753C0.000 10.753 0.000 2.692 0.000 2.692C0.000 2.010 0.000 1.669 0.102 1.494C0.206 1.316 0.306 1.233 0.501 1.165C0.692 1.097 1.079 1.171 1.851 1.320C2.391 1.424 3.033 1.500 3.750 1.500C6.000 1.500 8.250 0.000 11.250 0.000C13.087 0.000 14.080 0.281 14.574 0.499C14.640 0.528 14.673 0.543 14.768 0.633C14.825 0.688 14.929 0.847 14.955 0.921C15.000 1.045 15.000 1.112 15.000 1.247ZM9.375 6.000C9.375 7.036 8.536 7.875 7.500 7.875C6.464 7.875 5.625 7.036 5.625 6.000C5.625 4.964 6.464 4.125 7.500 4.125C8.536 4.125 9.375 4.964 9.375 6.000ZM3.000 5.250C3.000 5.250 3.000 8.250 3.000 8.250M12.000 3.750C12.000 3.750 12.000 6.750 12.000 6.750" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>' },
+        { t: 'Activities', on: false, svg: '<svg viewBox="0 0 12.65 15" preserveAspectRatio="none" style="left:14.8647%;top:8.33333%;width:70.2706%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M7.074 0.000C7.074 0.000 0.394 8.016 0.394 8.016C0.133 8.330 0.002 8.487 0.000 8.619C-0.002 8.735 0.050 8.844 0.139 8.917C0.242 9.000 0.447 9.000 0.855 9.000C0.855 9.000 6.324 9.000 6.324 9.000C6.324 9.000 5.574 15.000 5.574 15.000C5.574 15.000 12.254 6.984 12.254 6.984C12.516 6.670 12.647 6.513 12.649 6.381C12.650 6.265 12.599 6.156 12.509 6.083C12.406 6.000 12.202 6.000 11.793 6.000C11.793 6.000 6.324 6.000 6.324 6.000C6.324 6.000 7.074 0.000 7.074 0.000Z" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>' },
+        { t: 'Planner', on: false, svg: '<svg viewBox="0 0 13.5 15" preserveAspectRatio="none" style="left:12.5%;top:8.33333%;width:75%;height:83.3333%" xmlns="http://www.w3.org/2000/svg"><path d="M13.500 6.000C13.500 6.000 0.000 6.000 0.000 6.000M3.600 1.500C3.600 1.500 9.900 1.500 9.900 1.500C11.160 1.500 11.790 1.500 12.271 1.745C12.695 1.961 13.039 2.305 13.255 2.729C13.500 3.210 13.500 3.840 13.500 5.100C13.500 5.100 13.500 11.400 13.500 11.400C13.500 12.660 13.500 13.290 13.255 13.771C13.039 14.195 12.695 14.539 12.271 14.755C11.790 15.000 11.160 15.000 9.900 15.000C9.900 15.000 3.600 15.000 3.600 15.000C2.340 15.000 1.710 15.000 1.229 14.755C0.805 14.539 0.461 14.195 0.245 13.771C0.000 13.290 0.000 12.660 0.000 11.400C0.000 11.400 0.000 5.100 0.000 5.100C0.000 3.840 0.000 3.210 0.245 2.729C0.461 2.305 0.805 1.961 1.229 1.745C1.710 1.500 2.340 1.500 3.600 1.500ZM9.750 0.000C9.750 0.000 9.750 3.000 9.750 3.000M3.750 0.000C3.750 0.000 3.750 3.000 3.750 3.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>' },
+      ];
+
+      const navItems = document.getElementById('navItems');
+      NAV.forEach((n) => {
+        const el = document.createElement('div');
+        el.className = 'nav-item' + (n.on ? ' is-on' : '') + (n.home ? ' is-home' : '');
+        el.innerHTML =
+          '<div class="ico ico-18">' + n.svg + '</div>' +
+          '<div class="t">' + n.t + '</div>' +
+          (n.on
+            ? '<svg class="nav-dot" viewBox="0 0 4 4" xmlns="http://www.w3.org/2000/svg"><path d="M4.000 2.000C4.000 3.105 3.105 4.000 2.000 4.000C0.895 4.000 0.000 3.105 0.000 2.000C0.000 0.895 0.895 0.000 2.000 0.000C3.105 0.000 4.000 0.895 4.000 2.000Z" fill-rule="nonzero" fill="#77CC5B" /></svg>'
+            : '');
+        navItems.appendChild(el);
+      });
+
+      /* ---- tab strip renderer, shared by both markets ---- */
+      const tab = (name, label, on) =>
+        '<div class="tab' + (on ? ' is-on' : '') + '"><div>' +
+          ico(name, 'ico-16') + '<div class="t">' + label + '</div>' +
+        '</div></div>';
+
+      document.getElementById('tabsUs').innerHTML =
+        tab('tabAll', 'All', true) + tab('tabDiscover', 'Discover') + tab('tabList', 'Your list');
+      document.getElementById('tabsUs').style.width = '989px';
+
+      document.getElementById('tabsIntl').innerHTML =
+        tab('tabAll', 'All', true) + tab('tabList', 'Your list');
+      document.getElementById('tabsIntl').style.width = '791px';
+
+      /* ======================================================================
+         UNITED STATES SCREEN
+
+         Domestic filters, a search field that yields half its width to a
+         Status select and an AI entry point, and results dealt into two lanes
+         of 400.
+         ====================================================================== */
+      const screenUs = document.getElementById('screenUs');
+
+      const usSelect = (label, value, opts) => {
+        const o = opts || {};
+        return '<div class="sec">' +
+          '<div class="row is-top">' +
+            '<div class="lab">' + label + '</div>' +
+            (o.clear ? '<div class="clear">Clear</div>' : '') +
+          '</div>' +
+          '<div class="select">' +
+            '<div class="v-wrap">' +
+              '<div class="v">' + value + '</div>' +
+              (o.badge ? '<div class="badge">' + o.badge + '</div>' : '') +
+            '</div>' +
+            ico('chevron', 'ico-24') +
+          '</div>' +
+        '</div>';
+      };
+
+      const usSwitch = (label) =>
+        '<div class="row" style="flex-shrink:0;height:20px">' +
+          '<div class="lab">' + label + '</div>' +
+          '<div class="switch"><i></i><b></b></div>' +
+        '</div>';
+
+      const usMeter = (label, opts) => {
+        const o = opts || {};
+        return '<div class="sec" style="align-items:flex-end">' +
+          '<div class="row is-top"' + (o.info ? ' style="justify-content:flex-start;gap:8px"' : '') + '>' +
+            '<div class="lab">' + label + '</div>' + (o.info ? ico('info', 'ico-info') : '') +
+          '</div>' +
+          '<div class="slider' + (o.narrow ? ' is-narrow' : '') + '"><div class="track"></div><div class="fill"></div><div class="knob"></div></div>' +
+          '<div class="lab is-muted">' + (o.foot || 'Select a value') + '</div>' +
+        '</div>';
+      };
+
+      const usCheck = (label, on) =>
+        '<div class="sec"><div class="row">' +
+          '<div class="lab is-muted">' + label + '</div>' +
+          '<div class="check ' + (on ? 'is-on">' + ICON.tick : 'is-off">') + '</div>' +
+        '</div></div>';
+
+      const usGroup = (title, body, opts) => {
+        const o = opts || {};
+        return '<div class="group' + (o.round ? ' is-round' : '') + '">' +
+          '<div class="group-h">' +
+            '<div class="t">' + title + '</div>' + ico('chevron', 'ico-24') +
+            (o.badge ? '<div class="badge is-inline" style="left:' + o.badgeLeft + 'px;top:1.5px;width:16px">' + o.badge + '</div>' : '') +
+          '</div>' + body +
+        '</div>';
+      };
+
+      document.getElementById('railUs').innerHTML =
+        '<div class="sec"><div class="rail-h">Filter by</div></div>' +
+
+        '<div class="sec is-ruled" style="padding-bottom:8px">' +
+          usSelect('Select States', 'New York, Rhode Island', { clear: true, badge: '+2' }) +
+          usSwitch('East coast') +
+          usSwitch('West coast') +
+        '</div>' +
+
+        usMeter('Cost of attendance after aid', { info: true }) +
+
+        '<div class="sec">' +
+          '<div class="row" style="justify-content:flex-start;gap:4px">' +
+            '<div class="lab">Institution type</div>' + ico('info', 'ico-info') +
+          '</div>' +
+          usCheck('4 year', true) + usCheck('2 year', true) + usCheck('5 year', true) +
+        '</div>' +
+
+        '<div class="sec">' +
+          usSelect('Field of study', 'Computer science', { clear: true }) +
+          '<div class="recommend">' +
+            '<div class="who">' + ico('bloom', 'ico-32') +
+              '<div class="t">Major Recommender\nFind your perfect major</div>' +
+            '</div>' +
+            '<div class="go">' + ICON.goArrow + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="sortby"><div class="t">Sort by</div>' + ico('chevron', 'ico-24') + '</div>' +
+
+        usGroup('Campus detail',
+          '<div class="sec">' +
+            '<div class="lab" style="align-self:stretch;width:256px">Institution setting</div>' +
+            usCheck('Rural', true) + usCheck('Urban', false) + usCheck('Suburban', false) +
+          '</div>' +
+          usMeter('Undergraduate enrollment', { narrow: true }),
+          { badge: '1', badgeLeft: 108 }) +
+
+        usGroup('Financial',
+          usSelect('Alumni starting salary', '$50,000+', { clear: true }) +
+          usMeter('Tuition cost', { narrow: true }) +
+          usMeter('In-state tuition', { narrow: true }) +
+          usMeter('Proportion of need based aid received', { narrow: true, foot: 'Select a value%' }) +
+          usMeter('International students received aid', { narrow: true, foot: 'Select a value%' }) +
+          usMeter('Average aid package', { narrow: true }) +
+          usSwitch('Application fee')) +
+
+        usGroup('Academic',
+          usMeter('Mean GPA', { narrow: true }) +
+          usMeter('Mean SAT', { narrow: true }) +
+          usMeter('Mean ACT', { narrow: true }),
+          { round: true });
+
+      /* ---- search row + the AI nudge --------------------------------------- */
+      screenUs.insertAdjacentHTML('beforeend',
+        '<div class="search-row">' +
+          '<div class="search">' +
+            '<div class="fill">' +
+              '<div class="ico ico-16">' +
+                '<svg viewBox="0 0 16 16" style="left:0;top:0;width:100%;height:100%" xmlns="http://www.w3.org/2000/svg">' +
+                  '<circle cx="7.2" cy="7.2" r="5.2" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.5" />' +
+                  '<path d="M11.1 11.1 L14.2 14.2" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.5" stroke-linecap="round" />' +
+                '</svg>' +
+              '</div>' +
+              '<div class="t">Search for colleges and universities</div>' +
+            '</div>' +
+            '<div class="spark">' + ico('sparkle', 'ico-24') + '</div>' +
+          '</div>' +
+          '<div class="status"><div class="t">Status</div>' + ico('chevron', 'ico-24') + '</div>' +
+        '</div>' +
+        '<div class="tip">' +
+          '<div class="pill">Try using our AI search!</div>' +
+          '<svg class="beak" viewBox="0 0 8 4" width="8" height="4" xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L4 4 L8 0 Z" fill="#F23D97" /></svg>' +
+        '</div>');
+
+      /* ---- result cards ---------------------------------------------------- */
+      const STATUS = {
+        Reach:  { bg: '#E54D001A', i: 'reach' },
+        Target: { bg: '#4588E51A', i: 'target' },
+        Safety: { bg: '#2273221A', i: 'safety' },
+      };
+
+      const US_RESULTS = [
+        { left: 336, top: 265, crest: 'width:56px;height:56px;background-size:cover;background-position:50%;background-image:url(assets/015-COLLEGE-SEARCH/stanford.png)',
+          name: 'Stanford University', w: 134, place: 'Stanford, CA', status: 'Reach',
+          stats: [{ i: 'banknote', t: '$19K/year after aid' }, { i: 'admit', t: '5% Admission rate' }] },
+        { left: 752, top: 265, crest: 'width:60px;height:48px;background-size:143.74% 100%;background-position:50% 0%;background-repeat:no-repeat;background-image:url(assets/015-COLLEGE-SEARCH/utah-state.png)',
+          name: 'Utah State University', w: 137, place: 'Logan, UT', status: 'Safety',
+          stats: [{ i: 'banknote', t: '$23K/year after aid' }, { i: 'admit', t: '65% Admission rate' }] },
+        { left: 336, top: 453, crest: 'width:60px;height:50px;background-size:cover;background-position:50%;background-image:url(assets/015-COLLEGE-SEARCH/san-jose.png)',
+          name: 'San Jose State University', w: 168, place: 'San Jose, CA', status: 'Target',
+          stats: [{ i: 'banknote', t: '$33K/year after aid' }, { i: 'admit', t: '21% Admission rate' }] },
+      ];
+
+      const usCards = US_RESULTS.map((r) => {
+        const s = STATUS[r.status];
+        const el = document.createElement('div');
+        el.className = 'card-us';
+        el.style.left = r.left + 'px';
+        el.style.top = r.top + 'px';
+        el.innerHTML =
+          '<div class="card-head">' +
+            '<div class="who">' +
+              '<div class="crest"><div style="' + r.crest + '"></div></div>' +
+              '<div class="meta">' +
+                '<div class="n" style="width:' + r.w + 'px">' + r.name + '</div>' +
+                '<div class="p">' + r.place + '</div>' +
+              '</div>' +
+            '</div>' +
+            ico('heart', 'ico-24') +
+          '</div>' +
+          '<div class="stats">' +
+            '<div class="pill" style="background:' + s.bg + '">' + ico(s.i) + '<div class="t">' + r.status + '</div></div>' +
+            r.stats.map((x) => '<div class="stat">' + ico(x.i) + '<div class="t">' + x.t + '</div></div>').join('') +
+          '</div>' +
+          '<div class="card-foot">' +
+            '<div class="cta">' + ico('chances') + '<div class="t">See my chances</div>' + ico('arrow', 'ico-20') + '</div>' +
+          '</div>';
+        screenUs.appendChild(el);
+        return el;
+      });
+
+      /* The photo card. Its status pill and favourite ride on the image, so the
+         body below carries three stats and nothing else. */
+      const prem = document.createElement('div');
+      prem.className = 'card-prem';
+      prem.style.left = '752px';
+      prem.style.top = '453px';
+      prem.innerHTML =
+        '<div class="shot" style="background-image:url(assets/015-COLLEGE-SEARCH/humboldt-campus.png)">' +
+          '<div class="bar">' +
+            '<div class="pill">' + ico('safety') + '<div class="t">Safety</div></div>' +
+            '<div class="fav">' + ico('favLarge', 'ico-20') + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="body">' +
+          '<div class="card-head">' +
+            '<div class="who" style="align-items:flex-start;flex-basis:368px">' +
+              '<div class="crest"><div style="width:60px;height:60px;background-size:cover;background-position:50%;background-image:url(assets/015-COLLEGE-SEARCH/humboldt.png)"></div></div>' +
+              '<div class="meta">' +
+                '<div class="n" style="width:219px">California Polytechnic State University -- Humboldt<span class="verified">' + ICON.verified + '</span></div>' +
+                '<div class="p">Arcata, CA</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="stats">' +
+            '<div class="stat">' + ico('banknote') + '<div class="t">29K/year after aid</div></div>' +
+            '<div class="stat">' + ico('calendar') + '<div class="t">May 1, 2026</div></div>' +
+            '<div class="stat">' + ico('admit') + '<div class="t">65% Admission rate</div></div>' +
+          '</div>' +
+          '<div class="card-foot">' +
+            '<div class="cta">' + ico('chances') + '<div class="t">See my chances</div>' + ico('arrow', 'ico-20') + '</div>' +
+          '</div>' +
+        '</div>';
+      screenUs.appendChild(prem);
+      usCards.push(prem);
+
+      /* House promo. The illustration overruns the card and is clipped by it. */
+      screenUs.insertAdjacentHTML('beforeend',
+        '<div class="banner" style="left:336px;top:639px">' +
+          '<div style="display:flex;flex-direction:column;align-items:flex-start;gap:8px;position:relative">' +
+            '<div class="tag">New in Kollegio</div>' +
+            '<div class="hed">Stop wondering. Start knowing.</div>' +
+          '</div>' +
+          '<div class="art"><img src="assets/015-COLLEGE-SEARCH/banner-illustration.png" alt="" /></div>' +
+          '<div class="go">Check your chances' +
+            '<div class="ico ico-24"><svg viewBox="0 0 16 12" style="left:16.6667%;top:25%;width:66.6667%;height:50%" xmlns="http://www.w3.org/2000/svg"><path d="M0.000 6.000C0.000 6.000 16.000 6.000 16.000 6.000C16.000 6.000 10.000 0.000 10.000 0.000M16.000 6.000C16.000 6.000 10.000 12.000 10.000 12.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></div>' +
+          '</div>' +
+        '</div>');
+
+      /* ======================================================================
+         INTERNATIONAL SCREEN
+
+         Currency-aware filters and a single lane of 712-wide cards, in
+         contrast to the US screen's two-lane 400s.
+         ====================================================================== */
+      const screenIntl = document.getElementById('screenIntl');
+
+      const selectRow = (label, value, opts) => {
+        const o = opts || {};
+        return '<div class="sec">' +
+          '<div class="row is-top">' +
+            '<div class="lab">' + label + '</div>' +
+            (o.clear ? '<div class="clear">Clear</div>' : '') +
+          '</div>' +
+          '<div class="select">' +
+            '<div class="v' + (o.placeholder ? ' is-placeholder' : '') + '">' + value + '</div>' +
+            ico('chevron', 'ico-24') +
+          '</div>' +
+        '</div>';
+      };
+
+      const meter = (label) =>
+        '<div class="sec" style="align-items:flex-end">' +
+          '<div class="row is-top" style="justify-content:flex-start;gap:8px">' +
+            '<div class="lab">' + label + '</div>' + ico('info', 'ico-info') +
+          '</div>' +
+          '<div class="slider"><div class="track"></div><div class="fill"></div><div class="knob"></div></div>' +
+          '<div class="lab is-muted">Select a value</div>' +
+        '</div>';
+
+      const switchRuled = (label) =>
+        '<div class="sec"><div class="row is-ruled">' +
+          '<div class="lab">' + label + '</div>' +
+          '<div class="switch"><i></i><b></b></div>' +
+        '</div></div>';
+
+      /* A currency slider carries its own flag + label — GBP and CAD are
+         filtered independently, per the source's own sub-label. */
+      const currency = (flagHtml, label) =>
+        '<div class="sec" style="gap:8px">' +
+          '<div class="row is-top" style="justify-content:flex-start;gap:8px">' +
+            flagHtml + '<div class="lab" style="color:#1326198C">' + label + '</div>' +
+          '</div>' +
+          '<div class="slider"><div class="track"></div><div class="fill"></div><div class="knob"></div></div>' +
+          '<div class="row"><div class="lab is-muted">Min value</div><div class="lab is-muted">Max value</div></div>' +
+        '</div>';
+
+      document.getElementById('railIntl').innerHTML =
+        '<div class="sec"><div class="rail-h">Filter by</div></div>' +
+
+        '<div class="sec is-ruled">' +
+          selectRow('Select Countries', 'Canada, UK & more', { placeholder: true }) +
+        '</div>' +
+
+        '<div class="sec is-ruled">' +
+          selectRow('IELTS requirement', '6.0 or below') +
+        '</div>' +
+
+        '<div class="sec is-ruled" style="padding-bottom:12px;align-items:flex-end">' +
+          '<div class="sec" style="gap:0">' +
+            '<div class="row is-top" style="justify-content:flex-start;gap:8px">' +
+              '<div class="lab">International tuition per year</div>' + ico('info', 'ico-info') +
+            '</div>' +
+            '<div class="lab is-muted">Each country filtered by its own currency</div>' +
+          '</div>' +
+          '<div class="sec" style="gap:12px">' +
+            currency(FLAG_UK, 'GBP (UK only)') +
+            currency(FLAG_CA, 'CAD (Canada only)') +
+          '</div>' +
+        '</div>' +
+
+        '<div class="sec is-ruled">' +
+          selectRow('Field of study (UK universities only)', 'Search or select a field', { placeholder: true }) +
+        '</div>' +
+
+        meter('University size') +
+        meter('Acceptance rate (Canada only)') +
+        meter('Student satisfaction (UK only)') +
+
+        switchRuled('Can sponsor student visa (UK only)') +
+
+        '<div class="sec" style="gap:4px">' +
+          selectRow('Graduate salary (UK only)', '£30,000+', { clear: true }) +
+        '</div>' +
+
+        switchRuled('Co-op programme (Canada only)');
+
+      /* ---- search bar — no AI entry point on the international side --------- */
+      screenIntl.insertAdjacentHTML('beforeend',
+        '<div class="search">' +
+          ico('search', 'ico-16') +
+          '<div class="t">Search for colleges and universities</div>' +
+        '</div>');
+
+      /* ---- result cards ------------------------------------------------------
+         Oxford (4th card) has no Paper source data — the MCP quota ran out
+         before it could be pulled. Its stats are dummy placeholders in the
+         same UK-card pattern as LSE/Edinburgh; the crest is the user's own
+         file. Swap the stats for real ones whenever Paper access comes back. */
+      const INTL_RESULTS = [
+        { top: 253, crest: 'width:48px;height:48px;background-size:auto 100%;background-position:50% 50%;background-repeat:no-repeat;background-image:url(assets/016-COLLEGE-SEARCH-INTERNATIONAL/lse.png)',
+          name: 'London School of Economics', place: 'London, United Kingdom',
+          stats: [ { flag: FLAG_UK, t: 'United Kingdom' }, { i: 'ielts', t: '6.5 IELTS min' }, { i: 'pound', t: '£23,088/year' }, { i: 'satisfaction', t: '79% student satisfaction' } ] },
+        { top: 423, crest: 'width:48px;height:48px;background-size:auto 100%;background-position:50% 50%;background-repeat:no-repeat;background-image:url(assets/016-COLLEGE-SEARCH-INTERNATIONAL/edinburgh.png)',
+          name: 'University of Edinburgh', place: 'Edinbrugh, United Kingdom',
+          stats: [ { flag: FLAG_UK, t: 'United Kingdom' }, { i: 'ielts', t: '7.5 IELTS min' }, { i: 'pound', t: '£37,500/year' }, { i: 'satisfaction', t: '81% student satisfaction' } ] },
+        { top: 593, crest: 'width:48px;height:48px;background-size:auto 100%;background-position:50% 50%;background-repeat:no-repeat;background-image:url(assets/016-COLLEGE-SEARCH-INTERNATIONAL/toronto.png)',
+          name: 'University of Toronto', place: 'Toronto, Canada',
+          stats: [ { flag: FLAG_CA, t: 'Canada' }, { i: 'acceptance', t: '43% acceptance rate' }, { i: 'dollar', t: 'C$ 63,570/year' }, { i: 'ielts', t: '6.5 IELTS min' } ] },
+        { top: 761, crest: 'width:48px;height:48px;background-size:auto 100%;background-position:50% 50%;background-repeat:no-repeat;background-image:url(assets/016-COLLEGE-SEARCH-INTERNATIONAL/oxford.svg)',
+          name: 'University of Oxford', place: 'Oxford, United Kingdom', dummy: true,
+          stats: [ { flag: FLAG_UK, t: 'United Kingdom' }, { i: 'ielts', t: '7.0 IELTS min' }, { i: 'pound', t: '£31,240/year' }, { i: 'satisfaction', t: '86% student satisfaction' } ] },
+      ];
+
+      const intlCards = INTL_RESULTS.map((r) => {
+        const el = document.createElement('div');
+        el.className = 'rcard';
+        el.style.top = r.top + 'px';
+        el.innerHTML =
+          '<div class="card-head">' +
+            '<div class="who">' +
+              '<div class="crest"><div style="' + r.crest + '"></div></div>' +
+              '<div class="meta">' +
+                '<div class="n">' + r.name + '</div>' +
+                '<div class="p">' + r.place + '</div>' +
+              '</div>' +
+            '</div>' +
+            ico('heart', 'ico-24') +
+          '</div>' +
+          '<div class="stats">' +
+            r.stats.map((x) => '<div class="stat">' + (x.flag || ico(x.i)) + '<div class="t">' + x.t + '</div></div>').join('') +
+          '</div>' +
+          '<div class="card-foot">' +
+            '<div class="cta"><div class="t">View university</div>' + ico('go', 'ico-20') + '</div>' +
+          '</div>';
+        screenIntl.appendChild(el);
+        return el;
+      });
+
+      /* ======================================================================
+         BEHAVIOUR — hover on every card, plus the scope switch that throws
+         the whole page between United States and International.
+         ====================================================================== */
+      const TEMPO = 1;
+      const d = (sec) => +(sec * TEMPO).toFixed(3);
+
+      function hover(el) {
+        el.addEventListener('pointerenter', () =>
+          gsap.to(el, { yPercent: -1.2, boxShadow: '0 8px 20px -10px #13261959', duration: d(0.22), ease: 'power2.out' }));
+        el.addEventListener('pointerleave', () =>
+          gsap.to(el, { yPercent: 0, boxShadow: '0 0px 0px 0px #13261900', duration: d(0.34), ease: 'power2.out' }));
+      }
+      usCards.forEach(hover);
+      intlCards.forEach(hover);
+
+      /* ---- scope switch ------------------------------------------------------
+         One knob, one pair of labels, one pair of tab strips and the two
+         search screens all throw together. Clicking anywhere on the track
+         jumps the knob to whichever half was clicked, same as a real toggle. */
+      const scopeEl = document.getElementById('scope');
+      const knob = document.getElementById('scopeKnob');
+      const labUs = document.getElementById('labUs');
+      const labIntl = document.getElementById('labIntl');
+      const tabsUsEl = document.getElementById('tabsUs');
+      const tabsIntlEl = document.getElementById('tabsIntl');
+      const urlPath = document.getElementById('urlPath');
+
+      let scope = 'us';
+
+      /* The knob hugs whichever label is active rather than carrying a fixed
+         width — "United States" and "International" render at different
+         widths, so a fixed-width pill either overshoots the short label or
+         crowds/overlaps the long one. offsetLeft/offsetWidth read the
+         label's own CSS position and its actual rendered text width (font
+         differences and all), so the pill's geometry always matches. */
+      const KNOB_PAD_X = 8;
+      const knobRectFor = (labelEl) => ({
+        left: labelEl.offsetLeft - KNOB_PAD_X,
+        width: labelEl.offsetWidth + KNOB_PAD_X * 2,
+      });
+
+      function goToScope(target, animate) {
+        if (target === scope) return;
+        const isAnimated = animate !== false;
+        scope = target;
+        const toUs = target === 'us';
+        urlPath.textContent = toUs ? '/colleges/' : '/colleges/international/';
+
+        const rect = knobRectFor(toUs ? labUs : labIntl);
+        gsap.to(knob, { left: rect.left, width: rect.width, duration: isAnimated ? d(0.32) : 0, ease: 'power2.inOut' });
+        gsap.to(labUs, { color: toUs ? '#132619' : '#132619A6', duration: isAnimated ? d(0.2) : 0 });
+        gsap.to(labIntl, { color: toUs ? '#132619A6' : '#132619', duration: isAnimated ? d(0.2) : 0 });
+        gsap.to(tabsUsEl, { autoAlpha: toUs ? 1 : 0, duration: isAnimated ? d(0.18) : 0 });
+        gsap.to(tabsIntlEl, { autoAlpha: toUs ? 0 : 1, duration: isAnimated ? d(0.18) : 0 });
+        gsap.to(toUs ? screenIntl : screenUs, { autoAlpha: 0, duration: isAnimated ? d(0.22) : 0, ease: 'power2.in' });
+        gsap.to(toUs ? screenUs : screenIntl, { autoAlpha: 1, duration: isAnimated ? d(0.28) : 0, ease: 'power2.out', delay: isAnimated ? d(0.08) : 0 });
+      }
+
+      scopeEl.addEventListener('click', (e) => {
+        const rect = scopeEl.getBoundingClientRect();
+        goToScope(e.clientX - rect.left < rect.width / 2 ? 'us' : 'intl');
+      });
+
+      function reset() {
+        gsap.killTweensOf([...usCards, ...intlCards]);
+        gsap.set([...usCards, ...intlCards], { yPercent: 0, scale: 1, boxShadow: '0 0px 0px 0px #13261900' });
+
+        gsap.killTweensOf([knob, labUs, labIntl, tabsUsEl, tabsIntlEl, screenUs, screenIntl]);
+        scope = 'us';
+        urlPath.textContent = '/colleges/';
+        const usRect = knobRectFor(labUs);
+        gsap.set(knob, { left: usRect.left, width: usRect.width });
+        gsap.set(labUs, { color: '#132619' });
+        gsap.set(labIntl, { color: '#132619A6' });
+        gsap.set(tabsUsEl, { autoAlpha: 1 });
+        gsap.set(tabsIntlEl, { autoAlpha: 0 });
+        gsap.set(screenUs, { autoAlpha: 1 });
+        gsap.set(screenIntl, { autoAlpha: 0 });
+      }
+
+      /* Exposed the way 015/016's own __demoCollegeSearch* are, so a
+         hand-written storyboard can drive the beats on the recorder's own
+         clock. Loops forever — United States -> International -> United
+         States -> repeat — and it's a PERFECT loop: the timeline's end state
+         (screenUs visible, knob home, labels at rest) is pixel-identical to
+         its start state, so the repeat never jump-cuts. */
+      window.__demoCollegeSearch = {
+        reset,
+        goToScope,
+        play() {
+          reset();
+          return gsap.timeline({ repeat: -1 })
+            .to({}, { duration: d(1.0) })       // hold on United States
+            .call(() => goToScope('intl'))
+            .to({}, { duration: d(1.6) })       // ~0.6s crossfade + a beat holding on International
+            .call(() => goToScope('us'))
+            .to({}, { duration: d(1.6) });      // ~0.6s crossfade + a beat holding on United States, then loops
+        },
+      };
+
+      // Recording hook — same convention as 009 / 012 / 013 / 014 / 015 / 016.
+      // Called at t=0 by the storyboard so the sequence lines up with the
+      // recording's first frame.
+      window.__recordSettle = function () {
+        window.__demoCollegeSearch.play();
+      };
+
+      reset();
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.3, () => window.__demoCollegeSearch.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

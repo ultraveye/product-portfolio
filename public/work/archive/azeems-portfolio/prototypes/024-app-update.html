@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>App Update — Oversee Pay</title>
+    <meta name="description" content="The update notice on the finance home screen isn't a dialog — tap it and the notice clears from the feed, the space closes behind it, and the same app tile reappears at the top of the screen as a slim progress strip that downloads, installs and lands on Updated, then retracts and hands the reclaimed space back to the content." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         VIEWPORT — everything this study does happens in the top of the screen: the
+         strip forms at y72, the balance and FX step down, the notice leaves
+         from y221 and the list closes up behind it. The dock and the tail of
+         the transaction list never move, so the device is cropped to that band
+         and scaled up, and the crop becomes the recorded frame. Both numbers
+         are here; nothing downstream is measured against them.
+         ========================================================================= */
+      /* 452, not a round 440: at rest the transaction list starts at 410 and
+         its header line runs 426-442, so a shallower crop slices that line
+         through the glyphs. At 452 the header always lands whole and the crop
+         falls in a row instead, which reads as the list carrying on. */
+      :root { --zoom: 1.8; --crop-h: 452px; }
+      .viewport {
+        position: relative;
+        width: calc(393px * var(--zoom));
+        height: calc(var(--crop-h) * var(--zoom));
+        overflow: clip;
+      }
+      .viewport > .frame { transform: scale(var(--zoom)); transform-origin: 0 0; }
+
+      /* =========================================================================
+         DEVICE — 393x852, the same Oversee Pay home screen 009 builds, so the
+         sky gradient, card geometry (x16 / 361 wide / radius 16) and toolbar
+         are carried over verbatim rather than re-derived. What's new here is
+         the update notice and the strip it becomes.
+         ========================================================================= */
+      .frame {
+        width: 393px;
+        height: 852px;
+        border-radius: 48px;
+        overflow: clip;
+        position: relative;
+        background-image: linear-gradient(in oklab 180deg,
+          oklab(66.6% -0.044 -0.098) 0%,
+          oklab(75.5% -0.043 -0.097) 20%,
+          oklab(80.5% -0.042 -0.094) 40%,
+          oklab(82.4% -0.039 -0.086) 60%,
+          oklab(84.8% -0.033 -0.073) 80%,
+          oklab(89.9% -0.021 -0.048) 87.5%);
+        font-family: "ABC Diatype", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #000;
+        user-select: none;
+        cursor: default;
+      }
+      .abs { position: absolute; }
+
+      /* ---- Status bar ---- */
+      .status { left: 0; top: 0; width: 393px; height: 60px; overflow: clip; z-index: 6; }
+      .island { left: 133px; top: 12px; width: 126px; height: 36px; border-radius: 18px; background: #000; }
+      .time-vec { left: 49px; top: 23px; }
+      .sig { left: 280px; top: 24px; }
+      .wifi { left: 307px; top: 24px; }
+      .batt { left: 333px; top: 24px; }
+
+      /* ---- Two rigs, because the strip pushes and pulls in opposite directions.
+             At rest both sit at y:0 and every child is at its design coordinate.
+               head  (balance + FX)      76 / 165  ->  +48 while the strip is up
+               body  (referral + list)  314 / 410  ->  -45 while the strip is up,
+                                                       -93 once the notice is gone
+             -45 is the net of the notice leaving (-93) and the strip arriving (+48). ---- */
+      .rig { left: 0; top: 0; width: 393px; will-change: transform; }
+
+      /* ---- Balance ---- */
+      .balance-row { left: 16px; top: 76px; width: 361px; display: flex; align-items: center; justify-content: space-between; }
+      .balance-text { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+      .label { font-size: 12px; line-height: 90%; text-transform: uppercase; color: #fff; }
+      .amount { font-size: 64px; font-weight: 700; line-height: 90%; color: #fff; }
+      .eye { flex-shrink: 0; }
+
+      /* ---- FX pill + debit card ---- */
+      .fx-row { left: 16px; top: 165px; width: 361px; height: 44px; display: flex; align-items: center; justify-content: space-between; }
+      .fx { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px 8px 8px; border-radius: 90px; backdrop-filter: blur(32px); background: #FFFFFF42; }
+      .fx .badge { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; padding: 4px; border-radius: 60px; background: #fff; color: #2A0053; font-size: 16px; font-weight: 500; line-height: 20px; }
+      .fx .txt { color: #fff; font-size: 16px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+      /* Pre-composited from the design — the sparkle field and the Visa mark are
+         baked into the export, not rebuilt from layers. */
+      .card-art { width: 60px; height: 38px; background-image: url(assets/024-APP-UPDATE/card-black.png); background-size: cover; background-position: 50%; }
+
+      /* =========================================================================
+         THE NOTICE / THE STRIP — one element in two shapes, swapped between
+         them off screen (see dock() — it never travels between the two).
+         Rest:  361x80 white card at y221, 56px icon inset 16/12, copy at x84.
+         Docked: 361x36 transparent strip at y72, 36px icon at 0/0, label +
+                 progress track at x44 (the design's own second frame).
+         The icon is never a second asset: 56 * 0.642857 = 36, and the design's
+         own 36px tile carries exactly the scaled-down radius (16.096 -> 10.347)
+         and border (2.012 -> 1.293), which is the tell that it is the same tile.
+         ========================================================================= */
+      .update { left: 16px; top: 221px; width: 361px; height: 80px; border-radius: 16px; background: #fff; z-index: 5; cursor: pointer; }
+      .u-icon {
+        left: 16px; top: 12px; width: 56px; height: 56px;
+        border-radius: 16.096px; border: 2.012px solid #EEEEEE;
+        background-color: #fff; overflow: clip;
+        transform-origin: 0 0;
+      }
+      /* image 1996, placed exactly as the design crops it inside the tile */
+      .u-icon-img { left: -9.01px; top: -6.01px; width: 70px; height: 64.769px; background-image: url(assets/024-APP-UPDATE/app-icon.png); background-size: cover; background-position: 50%; }
+
+      .u-copy { left: 84px; top: 16px; width: 261px; display: flex; flex-direction: column; gap: 4px; }
+      .u-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+      .u-title { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: #000; }
+      .u-ago { flex-shrink: 0; font-size: 12px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: #00000080; white-space: nowrap; }
+      .u-body { font-size: 14px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: #00000080; }
+
+      .u-bar { left: 44px; top: 3px; width: 317px; opacity: 0; }
+      .u-label-row { position: relative; height: 16px; }
+      .u-label { position: absolute; left: 0; top: 0; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: #fff; white-space: nowrap; }
+      .u-track { margin-top: 8px; position: relative; width: 317px; height: 6px; border-radius: 90px; background: #EEEEEE80; }
+      .u-fill { position: absolute; left: 0; top: 0; width: 0; height: 6px; border-radius: 90px; background: #fff; }
+
+      /* ---- Referral card ---- */
+      .card-referral { left: 16px; top: 314px; width: 361px; height: 84px; border-radius: 16px; background: #fff; }
+      .card-referral .title { left: 16px; top: 22px; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: #000; }
+      .card-referral .sub { left: 16px; top: 46px; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: #00000080; white-space: nowrap; }
+      .av { display: flex; align-items: center; justify-content: center; border-radius: 999px; font-weight: 500; }
+      .av-a { left: 292.6px; top: 48.9px; width: 20.86px; height: 21.34px; background: #D5ABFF; color: #2A0053; font-size: 12.51px; }
+      .av-r { left: 321.1px; top: 19.2px; width: 19px; height: 19.6px; background: #33A035; color: #fff; font-size: 11.4px; }
+      .av-h { left: 286.65px; top: 13.28px; width: 32.07px; height: 32.07px; background: #2A0053; color: #D5ABFF; font-size: 16.03px; }
+      .av-more { left: 316.3px; top: 40.6px; width: 28.5px; height: 28.5px; background: #0000001A; color: #00000080; font-size: 14px; }
+
+      /* ---- Transactions ---- */
+      .txcard { left: 16px; top: 410px; width: 361px; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: #fff; }
+      .txcard .head { display: flex; align-items: center; justify-content: space-between; font-size: 16px; letter-spacing: -0.01em; line-height: 1; }
+      .txcard .head .all { color: #2A0053; text-decoration: underline; text-underline-offset: 2px; }
+      .tx-row { display: flex; align-items: center; justify-content: space-between; height: 62px; }
+      .tx-row .left { display: flex; align-items: center; gap: 12px; }
+      .tx-row .icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 32px; }
+      .tx-row .icon.pending { background: #EEEEEE; }
+      .tx-row .icon.sent { background: #BE00001A; }
+      .tx-row .icon.recv { background: #33A0351A; }
+      .tx-row .meta { display: flex; flex-direction: column; gap: 6px; }
+      .tx-row .name { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: #000; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tx-row .date { font-size: 16px; letter-spacing: -0.01em; line-height: 1; color: #A29BA8; }
+      .tx-row .amounts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+      .tx-row .amt { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: #000; }
+      .tx-row .amt2 { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: #A29BA8; }
+
+      /* ---- Toolbar + FAB ---- */
+      .toolbar { left: 16px; top: 752px; width: 216px; height: 64px; display: flex; align-items: center; gap: 4px; padding: 8px; border-radius: 90px; overflow: clip; background: #fff; backdrop-filter: blur(8px); box-shadow: 0 6px 12px 4px rgba(0,0,0,0.05); z-index: 6; }
+      .toolbar .btn { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 64px; height: 48px; border-radius: 90px; }
+      .toolbar .btn.active { background: #EBE0F5; box-shadow: 0 4px 8px rgba(0,0,0,0.05); }
+      .fab { left: 313px; top: 752px; width: 64px; height: 64px; border-radius: 64px; background: #2A0053; box-shadow: 0 6px 8px 1.33px #0000001A; display: flex; align-items: center; justify-content: center; z-index: 6; }
+      .home-indicator { left: 130px; top: 839px; width: 134px; height: 5px; border-radius: 100px; background: #fff; z-index: 7; }
+    </style>
+  </head>
+  <body>
+    <!-- The crop is what the stage harness centres and what the recorder
+         captures, so it carries the target/status-bar flags, not .frame. -->
+    <div class="viewport" data-stage-target data-own-status-bar>
+    <div class="frame" id="frame">
+      <!-- Status bar -->
+      <div class="abs status">
+        <div class="abs island"></div>
+        <svg class="abs time-vec" width="37" height="14" viewBox="0 0 37 14" fill="none">
+          <path d="M4.937 0C2.054 0 0 1.978 0 4.685C0 4.685 0 4.704 0 4.704C0 7.236 1.787 9.102 4.338 9.102C6.162 9.102 7.323 8.169 7.811 7.116C7.811 7.116 7.995 7.116 7.995 7.116C7.995 7.217 7.986 7.319 7.986 7.42C7.884 9.971 6.991 12.041 4.882 12.041C3.712 12.041 2.892 11.431 2.542 10.498C2.542 10.498 2.515 10.405 2.515 10.405C2.515 10.405 0.175 10.405 0.175 10.405C0.175 10.405 0.193 10.507 0.193 10.507C0.617 12.549 2.441 14 4.882 14C8.225 14 10.242 11.339 10.242 6.848C10.242 6.848 10.242 6.829 10.242 6.829C10.242 2.024 7.774 0 4.937 0ZM4.928 7.273C3.417 7.273 2.321 6.164 2.321 4.62C2.321 4.62 2.321 4.602 2.321 4.602C2.321 3.114 3.491 1.941 4.955 1.941C6.429 1.941 7.581 3.133 7.581 4.657C7.581 4.657 7.581 4.676 7.581 4.676C7.581 6.182 6.429 7.273 4.928 7.273Z" fill="#000"/>
+          <path d="M14.424 5.027C15.272 5.027 15.889 4.38 15.889 3.567C15.889 2.745 15.272 2.107 14.424 2.107C13.586 2.107 12.96 2.745 12.96 3.567C12.96 4.38 13.586 5.027 14.424 5.027ZM14.424 11.884C15.272 11.884 15.889 11.246 15.889 10.424C15.889 9.601 15.272 8.964 14.424 8.964C13.586 8.964 12.96 9.601 12.96 10.424C12.96 11.246 13.586 11.884 14.424 11.884Z" fill="#000"/>
+          <path d="M25.054 13.667C25.054 13.667 27.329 13.667 27.329 13.667C27.329 13.667 27.329 11.108 27.329 11.108C27.329 11.108 29.116 11.108 29.116 11.108C29.116 11.108 29.116 9.139 29.116 9.139C29.116 9.139 27.329 9.139 27.329 9.139C27.329 9.139 27.329 0.333 27.329 0.333C27.329 0.333 23.967 0.333 23.967 0.333C22.161 3.086 20.273 6.154 18.551 9.158C18.551 9.158 18.551 11.108 18.551 11.108C18.551 11.108 25.054 11.108 25.054 11.108C25.054 11.108 25.054 13.667 25.054 13.667ZM20.761 9.195C20.761 9.195 20.761 9.056 20.761 9.056C22.051 6.792 23.589 4.325 24.952 2.236C24.952 2.236 25.09 2.236 25.09 2.236C25.09 2.236 25.09 9.195 25.09 9.195C25.09 9.195 20.761 9.195 20.761 9.195Z" fill="#000"/>
+          <path d="M34.624 13.667C34.624 13.667 37 13.667 37 13.667C37 13.667 37 0.333 37 0.333C37 0.333 34.633 0.333 34.633 0.333C34.633 0.333 31.16 2.782 31.16 2.782C31.16 2.782 31.16 5.027 31.16 5.027C31.16 5.027 34.467 2.68 34.467 2.68C34.467 2.68 34.624 2.68 34.624 2.68C34.624 2.68 34.624 13.667 34.624 13.667Z" fill="#000"/>
+        </svg>
+        <svg class="abs sig" width="22" height="13" viewBox="0 0 22 13" fill="none">
+          <rect x="0" y="8" width="4" height="5" rx="1.5" fill="#000"/>
+          <rect x="6" y="6" width="4" height="7" rx="1.5" fill="#000"/>
+          <rect x="12" y="3" width="4" height="10" rx="1.5" fill="#000"/>
+          <rect x="18" y="0" width="4" height="13" rx="1.5" fill="#000"/>
+        </svg>
+        <svg class="abs wifi" width="17" height="13" viewBox="0 0 17 13" fill="none">
+          <path d="M1 4.1C1 4.1 8.5 -1.1 16 4.1" stroke="#000" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M4 7.2C4 7.2 8.5 3.9 13 7.2" stroke="#000" stroke-width="2.1" stroke-linecap="round"/>
+          <circle cx="8.5" cy="10.6" r="1.5" fill="#000"/>
+        </svg>
+        <svg class="abs batt" width="28" height="13" viewBox="0 0 28 13" fill="none">
+          <rect x="0.5" y="0.5" width="24" height="12" rx="3.5" stroke="#000"/>
+          <rect x="2" y="2" width="21" height="9" rx="2" fill="#000"/>
+          <rect x="26" y="4" width="1.5" height="4.5" rx="0.75" fill="#000"/>
+        </svg>
+      </div>
+
+      <!-- Balance + FX: pushed down while the strip occupies the top -->
+      <div class="abs rig" id="head">
+        <div class="abs balance-row">
+          <div class="balance-text">
+            <div class="label">Checking Balance</div>
+            <div class="amount">$12,947</div>
+          </div>
+          <svg class="eye" width="24" height="24" viewBox="0 0 22 16" fill="none">
+            <path d="M0 8C0 8 4 0 11 0C18 0 22 8 22 8C22 8 18 16 11 16C4 16 0 8 0 8ZM14 8C14 9.657 12.657 11 11 11C9.343 11 8 9.657 8 8C8 6.343 9.343 5 11 5C12.657 5 14 6.343 14 8Z" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+
+        <div class="abs fx-row">
+          <div class="fx"><span class="badge">$1</span><span class="txt">= PKR 279 Today</span></div>
+          <div class="card-art"></div>
+        </div>
+      </div>
+
+      <!-- Referral + transactions: pulled up as the notice gives its space back -->
+      <div class="abs rig" id="body">
+        <div class="abs card-referral">
+          <div class="abs title">3 friends signed up</div>
+          <div class="abs sub">Each one sends, you both earn $40</div>
+          <div class="abs av av-h">H</div>
+          <div class="abs av av-r">R</div>
+          <div class="abs av av-more">+6</div>
+          <div class="abs av av-a">A</div>
+        </div>
+
+        <div class="abs txcard">
+          <div class="head"><span>Transactions</span><span class="all">See all</span></div>
+
+          <div class="tx-row">
+            <div class="left">
+              <div class="icon pending">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#000" stroke-width="2"/><path d="M12 7V12L15 14" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="meta">
+                <div class="name">MEZB</div>
+                <div class="date">Pending</div>
+              </div>
+            </div>
+            <div class="amounts">
+              <div class="amt">-$500</div>
+              <div class="amt2">PKR 55,745</div>
+            </div>
+          </div>
+          <svg width="329" height="1" viewBox="0 0 329 1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+          <div class="tx-row">
+            <div class="left">
+              <div class="icon sent">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M7 17L17 7M17 7H9M17 7V15" stroke="#BE0000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="meta">
+                <div class="name">My HBL Account PAK</div>
+                <div class="date">May 12 | 12:20</div>
+              </div>
+            </div>
+            <div class="amounts">
+              <div class="amt">-USD 10,000</div>
+              <div class="amt2">PKR 2784125.00</div>
+            </div>
+          </div>
+          <svg width="329" height="1" viewBox="0 0 329 1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+          <div class="tx-row">
+            <div class="left">
+              <div class="icon recv">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="rotate: 180deg"><path d="M7 17L17 7M17 7H9M17 7V15" stroke="#33A035" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="meta">
+                <div class="name">Oversee</div>
+                <div class="date">May 1 | 12:20</div>
+              </div>
+            </div>
+            <div class="amounts">
+              <div class="amt">+$40</div>
+            </div>
+          </div>
+          <svg width="329" height="1" viewBox="0 0 329 1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+          <div class="tx-row">
+            <div class="left">
+              <div class="icon recv">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="rotate: 180deg"><path d="M7 17L17 7M17 7H9M17 7V15" stroke="#33A035" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="meta">
+                <div class="name">Currency Cloud</div>
+                <div class="date">April 26 | 1:11</div>
+              </div>
+            </div>
+            <div class="amounts">
+              <div class="amt">+USD 20,000</div>
+            </div>
+          </div>
+          <svg width="329" height="1" viewBox="0 0 329 1" fill="none"><path d="M0 0H329" stroke="#EDEDED" stroke-linecap="round" stroke-dasharray="4 4"/></svg>
+
+          <div class="tx-row">
+            <div class="left">
+              <div class="icon sent">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M7 17L17 7M17 7H9M17 7V15" stroke="#BE0000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="meta">
+                <div class="name">MEZB</div>
+                <div class="date">April 26 | 1:11</div>
+              </div>
+            </div>
+            <div class="amounts">
+              <div class="amt">-$200</div>
+              <div class="amt2">PKR 55,745</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- The notice — and, once tapped, the strip it turns into -->
+      <div class="abs update" id="update">
+        <div class="abs u-icon" id="uIcon"><div class="abs u-icon-img"></div></div>
+
+        <div class="abs u-copy" id="uCopy">
+          <div class="u-head">
+            <span class="u-title">Update available</span>
+            <span class="u-ago">1 hour ago</span>
+          </div>
+          <div class="u-body">A new version of Oversee Pay is available and ready to download</div>
+        </div>
+
+        <div class="abs u-bar" id="uBar">
+          <div class="u-label-row">
+            <div class="u-label" id="uLabel">Downloading...</div>
+          </div>
+          <div class="u-track"><div class="u-fill" id="uFill"></div></div>
+        </div>
+      </div>
+
+      <!-- Toolbar + FAB -->
+      <div class="abs toolbar">
+        <div class="btn">
+          <svg width="18" height="18.73" viewBox="0 0 18 18.73" fill="none"><path d="M18 8.298C18 8.298 18 15.533 18 15.533C18 16.653 18 17.213 17.782 17.641C17.59 18.017 17.284 18.323 16.908 18.515C16.48 18.733 15.92 18.733 14.8 18.733C14.8 18.733 3.2 18.733 3.2 18.733C2.08 18.733 1.52 18.733 1.092 18.515C0.716 18.323 0.41 18.017 0.218 17.641C0 17.213 0 16.653 0 15.533C0 15.533 0 8.298 0 8.298C0 7.724 0 7.437 0.074 7.172C0.14 6.938 0.247 6.718 0.392 6.522C0.555 6.301 0.782 6.125 1.235 5.772C1.235 5.772 8.018 0.497 8.018 0.497C8.369 0.224 8.545 0.087 8.739 0.035C8.91 -0.012 9.09 -0.012 9.261 0.035C9.455 0.087 9.631 0.224 9.982 0.497C9.982 0.497 16.765 5.772 16.765 5.772C17.218 6.125 17.445 6.301 17.608 6.522C17.753 6.718 17.86 6.938 17.926 7.172C18 7.437 18 7.724 18 8.298ZM5 14.733C5 14.733 13 14.733 13 14.733" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="btn">
+          <svg width="20" height="14" viewBox="0 0 20 14" fill="none"><path d="M9 9C9 9 4 9 4 9M20 3.2C20 3.2 20 10.8 20 10.8C20 11.92 20 12.48 19.782 12.908C19.59 13.284 19.284 13.59 18.908 13.782C18.48 14 17.92 14 16.8 14C16.8 14 3.2 14 3.2 14C2.08 14 1.52 14 1.092 13.782C0.716 13.59 0.41 13.284 0.218 12.908C0 12.48 0 11.92 0 10.8C0 10.8 0 3.2 0 3.2C0 2.08 0 1.52 0.218 1.092C0.41 0.716 0.716 0.41 1.092 0.218C1.52 0 2.08 0 3.2 0C3.2 0 16.8 0 16.8 0C17.92 0 18.48 0 18.908 0.218C19.284 0.41 19.59 0.716 19.782 1.092C20 1.52 20 2.08 20 3.2Z" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="btn active">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M18 18C18 18 1.6 18 1.6 18C1.04 18 0.76 18 0.546 17.891C0.358 17.795 0.205 17.642 0.109 17.454C0 17.24 0 16.96 0 16.4C0 16.4 0 0 0 0M17 5C17 5 13.081 9.183 13.081 9.183C12.933 9.341 12.858 9.42 12.769 9.461C12.69 9.498 12.603 9.512 12.516 9.505C12.418 9.496 12.321 9.446 12.129 9.346C12.129 9.346 8.871 7.654 8.871 7.654C8.679 7.554 8.582 7.504 8.484 7.495C8.397 7.488 8.31 7.502 8.231 7.539C8.142 7.58 8.067 7.659 7.919 7.817C7.919 7.817 4 12 4 12" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+      <div class="abs fab">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 5V19M5 12H19" stroke="#D5ABFF" stroke-width="2.667" stroke-linecap="round"/></svg>
+      </div>
+      <div class="abs home-indicator"></div>
+    </div>
+    </div>
+
+    <script>
+      const frame  = document.getElementById('frame');
+      const head   = document.getElementById('head');
+      const body   = document.getElementById('body');
+      const update = document.getElementById('update');
+      const uIcon  = document.getElementById('uIcon');
+      const uCopy  = document.getElementById('uCopy');
+      const uBar   = document.getElementById('uBar');
+      const uLabel = document.getElementById('uLabel');
+      const uFill  = document.getElementById('uFill');
+
+      /* Geometry the motion is derived from, all straight off the design frames.
+         DOCK_Y is the notice's whole travel: 221 -> 72. ICON_K is 36/56, the
+         ratio that turns the notice's app tile into the strip's. */
+      const DOCK_Y   = 72 - 221;
+      const ICON_K   = 36 / 56;
+      const TRACK_W  = 317;
+      const HEAD_DN  = 48;   // balance + FX step down to clear the strip
+      const BODY_UP  = -45;  // net of the notice leaving and the strip arriving
+      const BODY_END = -93;  // strip gone: the notice's slot is fully reclaimed
+
+      /* Recording budget. The arc below is authored to land on BUDGET on its
+         own; play() fits the tap inside the same number (see its note). */
+      const BUDGET   = 5.00;
+      const TAP_LEAD = 0.40;
+
+      let running = false;
+      let done = false;
+      let autoplay = null;
+
+      function reset() {
+        running = false;
+        done = false;
+        gsap.set([head, body], { y: 0 });
+        gsap.set(update, { y: 0, height: 80, backgroundColor: '#ffffff', borderRadius: 16, opacity: 1, scale: 1, pointerEvents: 'auto' });
+        gsap.set(uIcon, { x: 0, y: 0, scale: 1, opacity: 1 });
+        gsap.set(uCopy, { opacity: 1, x: 0 });
+        gsap.set(uBar,  { opacity: 0, x: 8 });
+        gsap.set(uFill, { width: 0 });
+        uLabel.textContent = 'Downloading...';
+        gsap.set(uLabel, { opacity: 1, y: 0 });
+      }
+
+      /* A label swap reads as one word replacing another, not as a fade to
+         nothing and back — so out and in overlap by a hair.
+         immediateRender:false matters here — a fromTo added to a timeline
+         renders its from-state the instant the timeline is built, which would
+         blank the label for the whole download before its swap ever came up. */
+      function swapLabel(tl, text, at) {
+        tl.to(uLabel, { opacity: 0, y: -6, duration: 0.16, ease: 'power2.in' }, at)
+          .call(() => { uLabel.textContent = text; }, null, at + 0.16)
+          .fromTo(uLabel,
+            { opacity: 0, y: 6 },
+            { opacity: 1, y: 0, duration: 0.2, ease: 'power2.out', immediateRender: false }, at + 0.16);
+      }
+
+      /* The notice clears from where it sits; the strip forms in its own place.
+         Nothing tweens between the two positions — carrying the tile up the
+         screen made it read as a loose object crossing the balance. It is still
+         one element wearing two shapes, but it only ever changes shape while it
+         is off screen, so the eye reads a card leaving and a strip arriving. */
+      function dock(tl, at) {
+        // 1. The notice goes, in place.
+        tl.to(update, { opacity: 0, scale: 0.97, duration: 0.26, ease: 'power2.in' }, at)
+          // 2. The space closes behind it, with nothing drawn at either end.
+          .to(head, { y: HEAD_DN, duration: 0.58, ease: 'power3.inOut' }, at + 0.08)
+          .to(body, { y: BODY_UP, duration: 0.58, ease: 'power3.inOut' }, at + 0.08)
+          // 3. Re-formed as the strip while still invisible — the geometry
+          //    change is a set, never a tween, so there is nothing to follow.
+          .set(update, {
+            y: DOCK_Y, height: 36, borderRadius: 10.347,
+            backgroundColor: 'rgba(255,255,255,0)', scale: 1, opacity: 1,
+          }, at + 0.34)
+          .set(uCopy, { opacity: 0 }, at + 0.34)
+          .set(uIcon, { x: -16, y: -12 }, at + 0.34)
+          // 4. And arrives at the top.
+          .fromTo(uIcon,
+            { opacity: 0, scale: ICON_K * 0.92 },
+            { opacity: 1, scale: ICON_K, duration: 0.32, ease: 'power2.out', immediateRender: false }, at + 0.34)
+          .to(uBar, { opacity: 1, x: 0, duration: 0.3, ease: 'power2.out' }, at + 0.42);
+      }
+
+      /* Progress in uneven steps, because a real download doesn't arrive at a
+         constant rate — the two snapshots the design specifies (74/317 while
+         downloading, 228/317 while installing) are hit on the way through. */
+      function fillTo(tl, p, duration, ease, at) {
+        tl.to(uFill, { width: TRACK_W * p, duration, ease: ease || 'power1.inOut' }, at);
+      }
+
+      function run() {
+        if (running) return;
+        if (done) { reset(); }
+        running = true;
+        if (autoplay) { autoplay.kill(); autoplay = null; }
+        // Once it's a strip it is a status readout, not a button — the tap
+        // target belongs to the frame from here on, for the replay.
+        gsap.set(update, { pointerEvents: 'none' });
+
+        const tl = gsap.timeline({ onComplete() { running = false; done = true; } });
+
+        dock(tl, 0);
+
+        /* The whole arc lands on 5.00s, so a 5-second recording holds it end to
+           end with nothing clipped. What gave up the time is the download —
+           four steps of dead-reckoning rather than seven seconds of it — and
+           the pause before the strip retracts. What did NOT give up time: the
+           dock, and the beat where the label reads Updated, which is the point
+           of the study. Both design snapshots are still passed through. */
+        fillTo(tl, 0.12, 0.35, 'power2.out',  0.60);   // handshake, once the track is up
+        fillTo(tl, 0.23, 0.40, 'power1.inOut', 0.98);  // the design's Downloading frame
+        fillTo(tl, 0.42, 0.40, 'power1.inOut', 1.42);
+        fillTo(tl, 0.58, 0.35, 'power1.inOut', 1.85);
+
+        swapLabel(tl, 'Installing...', 2.22);
+        fillTo(tl, 0.72, 0.40, 'power1.inOut', 2.30);  // the design's Installing frame
+        fillTo(tl, 1.00, 0.60, 'power2.inOut', 2.75);
+
+        // Landed. The track is full, then the label confirms it and the app tile
+        // gives a small pop — the new version arriving in place.
+        swapLabel(tl, 'Updated to the latest version', 3.30);
+        tl.to(uIcon, { scale: ICON_K * 1.1, duration: 0.18, ease: 'power2.out' }, 3.38)
+          .to(uIcon, { scale: ICON_K, duration: 0.5, ease: 'elastic.out(1, 0.5)' }, 3.56);
+
+        // Read, then the strip retracts and the content takes the space back.
+        tl.to(update, { y: DOCK_Y - 14, opacity: 0, duration: 0.42, ease: 'power2.in' }, 4.40)
+          .to(head, { y: 0, duration: 0.55, ease: 'power3.inOut' }, 4.45)
+          .to(body, { y: BODY_END, duration: 0.55, ease: 'power3.inOut' }, 4.45);
+
+        return tl;
+      }
+
+      /* ---- Input. The notice is the only tap target while it is a notice;
+         once the run has finished, a tap anywhere puts the notice back so the
+         study can be replayed without a reload. ---- */
+      function press(down) {
+        if (running || done) return;
+        gsap.to(update, { scale: down ? 0.98 : 1, duration: down ? 0.14 : 0.24, ease: down ? 'power2.out' : 'back.out(2)' });
+      }
+      update.addEventListener('pointerdown', () => press(true));
+      update.addEventListener('pointerup', () => { press(false); run(); });
+      update.addEventListener('pointerleave', () => press(false));
+      frame.addEventListener('pointerup', (e) => {
+        if (done && !update.contains(e.target)) reset();
+      });
+
+      /* Individual beats, exposed the way 009's __demoPull and 012's
+         __demoGradeChange are, so a storyboard can drive them on the recorder's
+         own clock rather than trusting a pre-baked sequence. */
+      window.__demoAppUpdate = {
+        reset,
+        run,
+        /* The tap itself, press state included, so a recording opens on the same
+           gesture a viewer would make.
+           The budget covers the tap AND the arc. run() builds its own timeline
+           from a callback, so a parent timeline can't see it and its duration
+           would silently sit outside the 5s — which is exactly how an ending
+           gets clipped off a recording. Scaling the arc by what the tap has
+           already spent keeps the sum at 5.00s without re-authoring the
+           schedule, and at well under a tenth it is not a speed you can see. */
+        play() {
+          reset();
+          return gsap.timeline()
+            .to(update, { scale: 0.98, duration: 0.14, ease: 'power2.out' }, 0.12)
+            .to(update, { scale: 1, duration: 0.2, ease: 'back.out(2)' }, 0.26)
+            .call(() => {
+              const arc = run();
+              if (arc) arc.timeScale(arc.duration() / (BUDGET - TAP_LEAD));
+            }, null, TAP_LEAD);
+        },
+      };
+
+      // Recording hook — same convention as 009's __demoPull / 012's
+      // __demoGradeChange. Called at t=0 by the storyboard so the sequence
+      // lines up with the recording's own first frame.
+      window.__recordSettle = function () {
+        window.__demoAppUpdate.play();
+      };
+
+      /* Stage composition — sit the crop on the background's bottom edge rather
+         than floating it mid-air, and never past it.
+         _stage.js stacks #stage-bg and #stage-bezel in ONE centred grid cell,
+         each centred independently, so a cropped screen leaves a band of
+         background above and below. Two things make this less trivial than an
+         align-self: the cell is the window rather than the background, and the
+         Stage panel's zoom is a scale() transform on the bezel about its centre
+         (_stage.js: bezel.style.transform), which layout knows nothing about.
+         The margin that closes the gap is exactly twice it, whatever the zoom:
+         a centred item's MARGIN box is what gets centred, so adding to it moves
+         the box by half of what was added, and a centre-origin scale carries the
+         box's centre with it — the shift is never magnified, only the height is.
+         So measure the real gap post-transform and double it. Clamped at 0,
+         because when the crop is taller than the background there is no
+         alignment left to do and pushing would only drive it further out. */
+      let aligning = false;
+      function bottomAlign() {
+        if (aligning) return;
+        const bg = document.getElementById('stage-bg');
+        const bezel = document.getElementById('stage-bezel');
+        if (!bg || !bezel) return;
+        aligning = true;
+        bezel.style.marginTop = '0px';
+        const bgBox = bg.getBoundingClientRect();
+        const box = bezel.getBoundingClientRect();
+        const close = 2 * (bgBox.bottom - box.bottom);
+        bezel.style.marginTop = Math.max(0, close) + 'px';
+        // Our own write is a style mutation too — let it pass before listening again.
+        requestAnimationFrame(() => { aligning = false; });
+      }
+
+      reset();
+      window.addEventListener('load', () => {
+        // The harness builds its DOM at the end of <body>, so it exists by now.
+        bottomAlign();
+        const bg = document.getElementById('stage-bg');
+        const bezel = document.getElementById('stage-bezel');
+        // Background resize covers the size presets; the style watcher covers the
+        // zoom slider, which changes a transform and so never trips a resize.
+        if (bg && window.ResizeObserver) new ResizeObserver(bottomAlign).observe(bg);
+        if (bezel && window.MutationObserver) {
+          new MutationObserver(bottomAlign).observe(bezel, { attributes: true, attributeFilter: ['style'] });
+        }
+
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) autoplay = gsap.delayedCall(1.1, () => window.__demoAppUpdate.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

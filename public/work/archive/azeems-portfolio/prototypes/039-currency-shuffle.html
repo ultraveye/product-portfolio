@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Currency Shuffle</title>
+    <meta name="description" content="010's note shuffle on its own, with no card around it. USD stays at the front and fans shut over the note behind it, the sent currency is swapped while it is covered, then USD fans open again: AED, GBP, EUR, on an endless loop." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable.
+         CustomEase carries the easing curve measured off the real app. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/CustomEase.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* Bounded canvas for the Stage harness to centre/scale — no card, no
+         fill of its own, so the notes sit straight on the Stage background.
+         Sized to hold the 3x stack's widest fan with an even margin. */
+      .stage {
+        position: relative;
+        width: 680px;
+        height: 680px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: clip;
+        background: transparent;
+        user-select: none;
+      }
+
+      /* ---- Note stack: 010's, drawn 3x larger ----
+         Scaled as a whole rather than re-measured, so every pose and offset
+         in the script stays 010's own number. The notes come out 348px; the
+         photos are only 230px, so they are upscaled and read a little soft —
+         the trade for the size. */
+      .stack {
+        position: relative;
+        flex-shrink: 0;
+        width: 204px;
+        height: 139px;
+        rotate: 2.96deg;
+        scale: 3;
+      }
+      .note {
+        position: absolute;
+        left: 0; top: 0;
+        width: 116px;
+        height: 116px;
+        background-size: cover;
+        background-position: 50%;
+        border: 3px solid #EEEEEE;
+        border-radius: 26px;
+        box-shadow: 0px 6px 14px rgba(0,0,0,0.10);
+        overflow: clip;
+        transform-origin: 0% 0%;
+        will-change: transform, opacity;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage" data-stage-target>
+      <!-- Two notes. The one behind never moves — only USD travels, closing the
+           fan over it and opening again, which is exactly what the app does. -->
+      <div class="stack" id="stack">
+        <div class="note" id="noteA"></div>
+        <div class="note" id="noteB"></div>
+      </div>
+    </div>
+
+    <script>
+      /* The motion is 010-currency-card-shuffle.html's, carried over as is —
+         poses, the measured app easing, the timings. See that file for how
+         each was arrived at. Only the card and its copy are gone. */
+
+      // ---- Banknote deck ----
+      // USD is the account currency, so it never leaves the front of the stack.
+      // Only the *sent* currency behind it cycles.
+      const USD_SRC = 'assets/010-CURRENCY-SHUFFLE/usd.png';
+      const BACK_DECK = [
+        'assets/010-CURRENCY-SHUFFLE/aed.png',
+        'assets/010-CURRENCY-SHUFFLE/gbp.png',
+        'assets/010-CURRENCY-SHUFFLE/eur.png',
+      ];
+
+      // Preload every note so a new one rotating in mid-loop is already decoded.
+      [USD_SRC, ...BACK_DECK].forEach((src) => { const img = new Image(); img.src = src; });
+
+      // ---- The poses each note lives in (010's resting values, 0%/0% origin) ----
+      const FRONT = { x: 90.36, y: 0, rotate: 12.59, opacity: 1, scale: 1 };
+      const BACK = { x: -10.55, y: 29.1, rotate: -11.71, opacity: 0.85, scale: 1 };
+
+      function poseVars(p) {
+        return { x: p.x, y: p.y, rotate: p.rotate, opacity: p.opacity, scale: p.scale };
+      }
+
+      // USD pivots on its lower-left corner; rebase x/y once so applying that
+      // origin doesn't make the note jump.
+      const NOTE_SIZE = { w: 116, h: 116 };
+      function rebaseOrigin(pose, fromOriginFrac, toOriginFrac, size) {
+        const rad = (pose.rotate * Math.PI) / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+        const from = { x: fromOriginFrac.x * size.w, y: fromOriginFrac.y * size.h };
+        const to = { x: toOriginFrac.x * size.w, y: toOriginFrac.y * size.h };
+        const dx = to.x - from.x, dy = to.y - from.y;
+        return {
+          ...pose,
+          x: pose.x - dx + (dx * cos - dy * sin),
+          y: pose.y - dy + (dx * sin + dy * cos),
+        };
+      }
+
+      // OUT is the resting fan; IN lands USD exactly on the note behind it.
+      const USD_OUT = rebaseOrigin(FRONT, { x: 0, y: 0 }, { x: 0, y: 1 }, NOTE_SIZE);
+      const USD_IN = { ...rebaseOrigin(BACK, { x: 0, y: 0 }, { x: 0, y: 1 }, NOTE_SIZE), opacity: 1 };
+
+      // The app's own fan curve, measured frame by frame (see 010).
+      CustomEase.create('appFan', 'M0,0 C0.58,0.2 0.02,1 1,1');
+      const FAN_EASE = 'appFan';
+      const FAN_DUR = 1.0;
+      const HOLD_SHUT = 0.12;   // a beat at full cover, so the swap can't be caught
+      const REST_GAP = 1.1;     // the revealed currency holds open before the next change
+
+      const usdEl = document.getElementById('noteA');
+      const backEl = document.getElementById('noteB');
+
+      usdEl.style.backgroundImage = `url(${USD_SRC})`;
+      gsap.set(usdEl, { ...poseVars(USD_OUT), zIndex: 2, transformOrigin: '0% 100%' });
+      gsap.set(backEl, { ...poseVars(BACK), zIndex: 1 });
+
+      function paintBack(i) {
+        backEl.style.backgroundImage = `url(${BACK_DECK[i]})`;
+      }
+      paintBack(0);
+
+      // ---- One currency change: fan shut, swap while covered, fan open ----
+      function advance(nextIndex) {
+        const tl = gsap.timeline();
+        tl.to(usdEl, { ...poseVars(USD_IN), duration: FAN_DUR, ease: FAN_EASE }, 0);
+        tl.call(() => paintBack(nextIndex), null, FAN_DUR + HOLD_SHUT / 2);
+        tl.to(usdEl, { ...poseVars(USD_OUT), duration: FAN_DUR, ease: FAN_EASE }, FAN_DUR + HOLD_SHUT);
+        return tl;
+      }
+
+      /* ---- The loop ----
+         One pass is a hold on the open fan, then a change, for each currency
+         in the deck: AED → GBP → EUR → back to AED. It ends on exactly the
+         frame it began on (USD open over AED), so it repeats with no seam,
+         and a single CYCLE-long cut is one clean loop. Built as one repeating
+         timeline on GSAP's clock rather than chained delayedCalls, so the
+         recorder can step it frame by frame. */
+      const STEP = REST_GAP + FAN_DUR * 2 + HOLD_SHUT;   // 3.22s per currency
+      const CYCLE = STEP * BACK_DECK.length;              // 9.66s
+
+      function play() {
+        const tl = gsap.timeline({ repeat: -1 });
+        BACK_DECK.forEach((_, i) => {
+          tl.add(advance((i + 1) % BACK_DECK.length), i * STEP + REST_GAP);
+        });
+        tl.set({}, {}, CYCLE);
+        return tl;
+      }
+
+      /* The recorder takes over GSAP's clock and calls this itself; opened by
+         hand, the loop starts on load. No entrance — the notes are at rest
+         from the first frame. */
+      window.__recordSettle = play;
+      window.__recordHoldHint = CYCLE;
+      if (!window.__capture) play();
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

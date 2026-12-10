@@ -1,0 +1,1321 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Counsellor AI Assistant / Kollegio</title>
+    <meta name="description" content="Kollegio's counsellor tool — the entry screen where a counsellor picks how to start a student's brag sheet, framed in a browser window at the 1280px width the source is authored at." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         BROWSER — same macOS chrome shell as 018, widened to 1280px so the
+         page renders 1:1 against the source frames (which are authored at
+         1280 rather than 018's 1200). Chrome keeps its own neutral palette,
+         same reasoning as 018: a frame that picked up the app's ink color
+         would stop reading as a browser window around the page.
+         ========================================================================= */
+      .browser {
+        width: 1280px;
+        height: 852px;            /* 84px chrome + 768px page */
+        border-radius: 12px;
+        overflow: clip;
+        position: relative;
+        background: #F9F7F2;
+        /* The source is set in ABC Diatype Rounded Bold throughout. It's a
+           licensed font, so it only renders if installed locally — system-ui
+           is the fallback everywhere else. */
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        box-shadow: 0 1px 0 #13261914, 0 18px 50px -18px #13261933;
+      }
+
+      .chrome { position: absolute; left: 0; top: 0; width: 1280px; height: 84px; }
+      /* Browser chrome keeps the OS font — real browser UI is not set in the
+         brand face, same reasoning as it keeping its own neutral palette. */
+      .chrome, .chrome * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .cr-strip { position: relative; height: 40px; background: #DEE1E6; }
+      .cr-lights { position: absolute; left: 20px; top: 14px; display: flex; gap: 8px; }
+      .cr-lights i { width: 12px; height: 12px; border-radius: 90px; display: block; }
+      .cr-lights .r { background: #FF5F57; }
+      .cr-lights .y { background: #FEBC2E; }
+      .cr-lights .g { background: #28C840; }
+
+      .cr-tab {
+        position: absolute; left: 88px; bottom: 0; width: 252px; height: 34px;
+        background: #FFFFFF; border-radius: 10px 10px 0 0;
+        display: flex; align-items: center; gap: 8px; padding: 0 8px 0 11px;
+      }
+      .cr-tab .cr-fav { flex-shrink: 0; width: 16px; height: 16px; color: #132619; }
+      .cr-tab .cr-title { position: relative; flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-tab .cr-title span {
+        position: absolute; left: 0; top: 0; width: 100%;
+        font-size: 12px; line-height: 16px; color: #3C4043;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .cr-tab .cr-x { flex-shrink: 0; width: 16px; height: 16px; }
+      .cr-new { position: absolute; left: 350px; top: 7px; width: 26px; height: 26px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+
+      .cr-bar {
+        position: relative; height: 44px; background: #FFFFFF;
+        display: flex; align-items: center; gap: 2px; padding: 0 8px;
+        border-bottom: 1px solid #E1E3E6;
+      }
+      .cr-btn { flex-shrink: 0; width: 32px; height: 32px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+      .cr-btn.is-off { opacity: 0.34; }
+
+      .cr-omni {
+        flex: 1 1 auto; min-width: 0; height: 32px; margin: 0 8px;
+        border-radius: 90px; background: #F1F3F4;
+        display: flex; align-items: center; gap: 10px; padding: 0 12px;
+      }
+      .cr-url { flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-url span { font-size: 13px; line-height: 16px; white-space: pre; color: #5F6368; }
+      .cr-url span b { font-weight: 400; color: #202124; }
+
+      .cr-avatar {
+        flex-shrink: 0; width: 28px; height: 28px; border-radius: 90px;
+        background: #E8EAED; display: flex; align-items: center; justify-content: center; margin-left: 2px;
+      }
+
+      /* =========================================================================
+         PAGE — the counsellor screen sits as an absolutely-positioned panel
+         inside this fixed 1280x768 frame, below the browser chrome.
+         ========================================================================= */
+      .page { position: absolute; left: 0; top: 84px; width: 1280px; height: 768px; overflow: clip; background: #F9F7F2; }
+      .screen { position: absolute; inset: 0; width: 1280px; height: 768px; }
+      .screen * { box-sizing: border-box; }
+
+      /* Paper's viewBoxes bound the path geometry, not the stroke — so half of
+         every stroke width falls outside the viewBox and an SVG's default
+         overflow:hidden shaves it off on all four edges (worst on the bell and
+         the info circle). Paper's own export sets overflow:visible on every
+         svg; same here. Also lets the wordmark's g descender hang below. */
+      .screen svg { overflow: visible; }
+
+      .flower-mark { display: block; fill: none; }
+      .flower-mark path { fill: currentColor; }
+      .wordmark path { fill: currentColor; }
+
+      .avatar {
+        flex-shrink: 0; width: 32px; height: 32px; border-radius: 90px; background: #4588E5;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 14px; line-height: 140%; color: #F2EFE5;
+      }
+
+      .btn-dark {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        height: 36px; padding: 8px 12px; border-radius: 4px; border: none; cursor: pointer;
+        background: #132619; color: #F2EFE5; font-size: 14px; line-height: 140%; white-space: nowrap;
+      }
+
+      /* =========================================================================
+         SCREEN 1 — "How would you like to begin?"
+         ========================================================================= */
+      #s1 { background: #F9F7F2; }
+
+      .s1-nav {
+        position: absolute; left: 0; top: 0; width: 1280px; height: 64px;
+        background: #132619; display: flex; align-items: center; justify-content: space-between; padding: 12px 24px;
+      }
+      /* Even 4px rhythm across the lockup. Paper butts "assistant" straight up
+         against "kollegio" with no gap — the word space here is deliberate. */
+      .s1-logo { display: flex; align-items: center; gap: 4px; }
+      .s1-logo .flower-mark { width: 24px; height: 22.67px; color: #77CC5B; }
+      .s1-logo .wordmark { width: 102px; height: 24px; color: #77CC5B; }
+      .s1-logo .assistant-mark { display: block; width: 122px; height: 23px; }
+
+      .s1-nav-right { display: flex; align-items: center; gap: 16px; }
+      .s1-bell { position: relative; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+      .s1-bell svg { width: 17.48px; height: 20px; }
+      .s1-badge {
+        position: absolute; left: 20px; top: 0; width: 12px; height: 12px; border-radius: 32px;
+        background: #E54D00; display: flex; align-items: center; justify-content: center;
+        font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; color: #F2EFE5;
+      }
+
+      .s1-headline {
+        position: absolute; left: 50%; top: 144px; transform: translateX(-50%);
+        font-size: 32px; line-height: 100%; letter-spacing: -0.02em; color: #132619; white-space: pre;
+      }
+
+      /* Card children are all absolutely placed, painted illustration ->
+         copy -> button, so the button ends up sitting on top of the art.
+         The illustration is deliberately oversized and pushed past the
+         card's right/bottom edges — that crop is the design, not an
+         overflow bug, which is why the card keeps a fixed height. */
+      .s1-cards { position: absolute; left: 336px; top: 212px; display: flex; gap: 16px; }
+      .s1-card {
+        width: 296px; height: 341px; border-radius: 8px; overflow: clip;
+        border: 1px solid #1326194D; position: relative;
+      }
+      .s1-card.is-green { background: #77CC5B1A; }
+      .s1-card.is-blue { background: #4588E51A; }
+      .s1-card-illustration { position: absolute; left: 77px; top: 122px; width: 250px; height: 250px; }
+      .s1-card-copy {
+        position: absolute; left: 15px; top: 15px; width: 264px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+      }
+      .s1-card-title-row { display: flex; align-items: center; gap: 4px; }
+      .s1-card-title { font-size: 24px; line-height: 100%; color: #132619; }
+      /* Icon sizing rule throughout: Paper reports an icon as a BOX with a
+         smaller viewBox inside it (e.g. "16x16, viewBox 0 0 13.33 13.33").
+         The viewBox is the drawn content, not the box — render it at its own
+         size and let the flex row supply the surrounding space, or every icon
+         comes out oversized. */
+      .s1-card-info { width: 13.33px; height: 13.33px; color: #1326194D; flex-shrink: 0; }
+      .s1-card-body { font-size: 16px; line-height: 120%; color: #132619A6; }
+      .s1-card .btn-dark { position: absolute; left: 15px; bottom: 15px; }
+
+      .s1-divider { position: absolute; left: 129px; top: 589.5px; width: 1022.5px; height: 1px; background: #D0D4D1; }
+
+      .s1-upload {
+        position: absolute; left: 50%; top: 626px; transform: translateX(-50%);
+        display: flex; flex-direction: column; align-items: center; gap: 2px; width: 740px;
+      }
+      .s1-upload-title { font-size: 24px; line-height: 100%; color: #132619; }
+      .s1-upload-body { font-size: 16px; line-height: 120%; color: #132619A6; text-align: center; }
+      .s1-upload-body a { color: #227322; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+      /* Which screen is on show is driven by the nav script at the bottom —
+         same [hidden] convention as 017's card-state panels. */
+      .screen[hidden] { display: none !important; }
+
+      /* =========================================================================
+         SCREEN 2 — Bragsheet Template Editor. This screen carries its own light
+         header rather than the dark app nav the other screens use.
+         ========================================================================= */
+      #s2 { background: #F9F7F2; }
+
+      .s2-header {
+        position: absolute; left: 24px; top: 24px; width: 1232px; padding-bottom: 16px;
+        border-bottom: 1px solid #D0D4D1;
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .s2-title-group { display: flex; align-items: center; gap: 16px; }
+      .s2-back { display: flex; align-items: center; gap: 4px; }
+      .s2-back .flower-mark { width: 24px; height: 22.67px; color: #132619; }
+      .s2-back .home { width: 29px; height: 29px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .s2-back .home svg { width: 14px; height: 14px; color: #132619; }
+      .s2-sep { width: 1px; height: 22px; background: #D0D4D1; flex-shrink: 0; }
+      .s2-doc-title {
+        display: flex; align-items: flex-end; gap: 8px; padding-block: 2px;
+        border-bottom: 1px solid #1326194D;
+        font-size: 20px; line-height: 100%; color: #132619; white-space: pre;
+      }
+
+      .s2-actions { display: flex; align-items: center; gap: 12px; }
+      .s2-btn {
+        height: 36px; display: flex; align-items: center; justify-content: center; gap: 4px;
+        padding: 8px 12px; border-radius: 8px; cursor: pointer;
+        font-size: 14px; line-height: 140%; white-space: nowrap;
+      }
+      .s2-btn.is-secondary { background: transparent; outline: 1px solid #132619; outline-offset: -1px; color: #132619; }
+      .s2-btn.is-primary { background: #132619; color: #F2EFE5; }
+
+      /* ---- sidebar: section list ---- */
+      .s2-sidebar {
+        position: absolute; left: 24px; top: 92px; width: 296px; height: 604px;
+        background: #FFFFFF; border-radius: 12px; outline: 1px solid #D0D4D1; outline-offset: -1px;
+        padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
+      }
+      .s2-newsection {
+        height: 32px; align-self: stretch; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        padding: 8px 12px; border-radius: 8px; outline: 1px solid #132619; outline-offset: -1px;
+        font-size: 14px; line-height: 140%; color: #132619; cursor: pointer;
+      }
+      /* 18px slot carrying a 10px glyph, as the source has it */
+      .s2-newsection .ico { width: 18px; height: 18px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+      .s2-newsection .ico svg { width: 10px; height: 10px; }
+
+      .s2-sections { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; }
+      .s2-section { align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 12px; }
+      .s2-section.is-active {
+        border-radius: 8px; background: #F9F7F2; outline: 1px solid #1326194D; outline-offset: -1px;
+      }
+      .s2-badge {
+        width: 24px; height: 24px; flex-shrink: 0; border-radius: 80px; padding: 4px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 16px; line-height: 120%; color: #132619;
+        outline: 1px solid #132619; outline-offset: -1px;
+      }
+      .s2-section.is-active .s2-badge { background: #227322; color: #F2EFE5; outline: none; }
+      .s2-section-text { display: flex; flex-direction: column; align-items: flex-start; }
+      /* the active row's fixed 153px column is what wraps its label onto two lines */
+      .s2-section.is-active .s2-section-text { width: 153px; flex-shrink: 0; }
+      .s2-section.is-clamped .s2-section-text { flex: 1 1 204px; min-width: 0; }
+      .s2-section-label { font-size: 16px; line-height: 20px; color: #132619; }
+      /* Truncates mid-word so the label fills its column — "Personal
+         achievements/pr…", not clamped back to the last whole word. */
+      .s2-section.is-clamped .s2-section-label {
+        align-self: stretch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .s2-section-count { font-size: 16px; line-height: 20px; color: #132619A6; }
+
+      /* ---- questions panel ---- */
+      .s2-panel {
+        position: absolute; left: 336px; top: 92px; width: 920px; height: 604px;
+        background: #FFFFFF; border: 1px solid #D0D4D1; border-radius: 12px; overflow: clip;
+      }
+      .s2-panel-title { position: absolute; left: 23px; top: 23px; font-size: 24px; line-height: 100%; color: #132619; white-space: pre; }
+      .s2-questions {
+        position: absolute; left: 50%; top: 71px; transform: translateX(-50%); width: 872px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
+      }
+      .s2-q { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .s2-q-head { align-self: stretch; display: flex; align-items: center; justify-content: space-between; }
+      .s2-q-left { display: flex; align-items: center; gap: 8px; }
+      /* 20px number slot + 4px + 16px arrow = the 40px that puts every title
+         at x:48, so numbers and arrows lane up across rows */
+      .s2-q-num { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+      .s2-q-num span { width: 20px; flex-shrink: 0; font-size: 20px; line-height: 100%; color: #132619; }
+      .s2-q-num svg { width: 16px; height: 12px; flex-shrink: 0; color: #4588E5; }
+      /* underline hugs the text on short titles, and grows to fill on the wrapped one */
+      .s2-q-title {
+        display: flex; align-items: center; justify-content: center; gap: 10px; padding-block: 2px;
+        border-bottom: 1px solid #1326194D;
+        font-size: 20px; line-height: 100%; color: #132619;
+      }
+      .s2-q-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; color: #132619A6; }
+      .s2-q-actions .bin { width: 13.5px; height: 15px; }
+      .s2-q-actions .dots { width: 6.75px; height: 12px; }
+      .s2-q-answer {
+        align-self: stretch; display: flex; align-items: center; gap: 6px; padding-inline: 50px;
+        font-size: 14px; line-height: 140%; color: #227322;
+      }
+      .s2-q-answer svg { width: 12px; height: 6px; }
+
+      /* the long third question: head aligns to the top and the title block
+         grows, so its underline runs the full width instead of hugging */
+      .s2-q.is-wrapped .s2-q-head { align-items: flex-start; justify-content: flex-start; gap: 48px; }
+      .s2-q.is-wrapped .s2-q-left { flex: 1 1 788px; min-width: 0; align-items: flex-start; }
+      .s2-q.is-wrapped .s2-q-title { flex: 1 1 737px; min-width: 0; line-height: 113%; }
+
+      .s2-q-divider { align-self: stretch; height: 0; border: none; border-top: 1px dashed #1326194D; margin: 0; }
+
+      /* =========================================================================
+         SCREEN 3 — "Writing for {First Name}" AI draft config.
+         The left column is pinned to fixed y-coordinates (83 / 297 / 399 / 499)
+         rather than flowed, because the rules between question groups sit at
+         fixed positions and the actions row is anchored to the bottom.
+         ========================================================================= */
+      #s3 { background: #F9F7F2; }
+
+      .s3-nav {
+        position: absolute; left: 0; top: 0; width: 1280px; height: 64px; background: #132619;
+        display: flex; align-items: center; justify-content: space-between; padding: 12px 24px;
+      }
+      .s3-logo { display: flex; align-items: center; gap: 4px; }
+      .s3-logo .flower-mark { width: 24px; height: 22.67px; color: #77CC5B; }
+      .s3-logo .wordmark { width: 102px; height: 24px; color: #77CC5B; }
+      .s3-logo .assistant-mark { display: block; width: 122px; height: 23px; }
+
+      /* Logo and profile are both 261px wide, which is what centres the
+         Workspace pill on the nav without absolute positioning. */
+      .s3-nav-side { width: 261px; flex-shrink: 0; display: flex; align-items: center; }
+      .s3-nav-side.is-right { justify-content: flex-end; }
+      .s3-workspace {
+        position: relative; display: flex; align-items: center; justify-content: center; gap: 4px;
+        height: 40px; padding: 8px 12px; border-radius: 100px;
+      }
+      .s3-workspace .doc { width: 18px; height: 18px; flex-shrink: 0; display: block; }
+      .s3-workspace .label { font-size: 16px; line-height: 120%; color: #FFFFFF; white-space: nowrap; text-align: center; }
+      /* badge and dot hang off the pill, not the label */
+      .s3-workspace .ping {
+        position: absolute; right: 0; top: 0; width: 12px; height: 12px; border-radius: 32px;
+        background: #FF5B4D; display: flex; align-items: center; justify-content: center;
+        font-size: 10px; line-height: 1; letter-spacing: 0.5px; text-transform: uppercase; color: #FFFFFF;
+      }
+      .s3-workspace .dot {
+        position: absolute; left: calc(50% - 0.5px); bottom: 0; transform: translateX(-50%);
+        width: 4px; height: 4px; border-radius: 50%; background: #77CC5B;
+      }
+
+      /* ---- left column: the six config questions ---- */
+      .s3-left {
+        position: absolute; left: 0; top: 64px; width: 640px; height: 704px;
+        background: #FFFFFF; border-right: 1px solid #1326194D; overflow: clip;
+      }
+      .s3-head { position: absolute; left: 24px; top: 24px; display: flex; align-items: center; gap: 8px; }
+      .s3-head .back { width: 24px; height: 24px; flex-shrink: 0; display: block; }
+      .s3-head h1 { margin: 0; font-size: 24px; line-height: 112.5%; letter-spacing: -0.48px; font-weight: 700; color: #132619; white-space: pre; }
+
+      .s3-rule { position: absolute; left: 24px; width: 592px; height: 0; border-top: 1px solid #1326194D; }
+      .s3-rule.is-dashed { border-top-style: dashed; }
+
+      .s3-q { position: absolute; left: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .s3-q-label { font-size: 14px; line-height: 140%; color: #132619; }
+      .s3-q-label .muted { color: #132619A6; }
+
+      /* Q1 — the card and the options are siblings pinned at y:115, not a flow */
+      .s3-style-card {
+        position: absolute; left: 24px; top: 115px; width: 288px; height: 150px; box-sizing: border-box;
+        background: #77CC5B1A; border: 1px solid #1326194D; border-radius: 8px; overflow: clip;
+      }
+      .s3-style-card .head {
+        position: absolute; left: 15px; right: 15px; top: 15px; padding-bottom: 8px;
+        border-bottom: 1px solid #1326194D; display: flex; align-items: flex-start; gap: 4px;
+      }
+      .s3-style-card .head img { width: 18px; height: 18px; flex-shrink: 0; display: block; }
+      .s3-style-card .head span { font-size: 16px; line-height: 125%; letter-spacing: -0.32px; color: #132619; white-space: nowrap; }
+      .s3-style-card .body {
+        position: absolute; left: 15px; right: 15px; top: 55px;
+        font-size: 12px; line-height: 125%; letter-spacing: -0.24px; color: #132619A6;
+      }
+      .s3-style-card .check { position: absolute; left: 253px; top: 15px; width: 18px; height: 18px; display: block; }
+      .s3-filechip {
+        position: absolute; left: 15px; right: 15px; top: 97px; height: 36px; box-sizing: border-box;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 8px 12px; border-radius: 4px; border: 1px solid #132619;
+        font-size: 14px; line-height: 140%; color: #227322; white-space: nowrap;
+      }
+      .s3-filechip img { width: 18px; height: 18px; flex-shrink: 0; display: block; }
+
+      .s3-tone-options {
+        position: absolute; left: 328px; top: 115px; width: 288px; height: 150px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+      }
+      .s3-tone-pill {
+        flex: 1 0 0; min-height: 0; width: 100%; box-sizing: border-box; border-radius: 8px;
+        border: 1px solid #D0D4D1; background: #FFFFFF;
+        display: flex; align-items: center; gap: 8px; padding: 12px;
+        font-size: 14px; line-height: 140%; color: #132619;
+      }
+      .s3-tone-pill .radio { width: 18px; height: 18px; border-radius: 199px; border: 1px solid #1326194D; flex-shrink: 0; box-sizing: border-box; }
+
+      /* Q2 — word count */
+      .s3-field {
+        width: 288px; height: 40px; box-sizing: border-box; border-radius: 8px; background: #FFFFFF;
+        border: 1px solid #1326194D;
+        display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
+        font-size: 14px; line-height: 140%; white-space: nowrap;
+      }
+      .s3-field .value { color: #1326194D; }
+      .s3-field .unit { color: #132619; }
+
+      /* Q3 halves are equal-width; Q4's pills are content-width */
+      .s3-pills { display: flex; align-items: flex-start; gap: 8px; }
+      .s3-pill {
+        height: 40px; box-sizing: border-box; border-radius: 8px; background: #FFFFFF;
+        border: 1px solid #1326194D;
+        display: flex; align-items: center; justify-content: center; padding: 12px 16px;
+        font-size: 14px; line-height: 140%; color: #132619A6; white-space: nowrap; flex-shrink: 0;
+      }
+      .s3-pill.is-selected { border-color: #227322; color: #132619; }
+      .s3-pills.is-halves { width: 288px; }
+      .s3-pills.is-halves .s3-pill { flex: 1 0 0; min-width: 0; color: #1326194D; }
+      .s3-pills.is-halves .s3-pill.is-selected { color: #132619; }
+
+      /* Q5 / Q6 — the value sits under a white fade, with the affordance on top */
+      .s3-token-field {
+        position: relative; width: 288px; height: 40px; box-sizing: border-box; border-radius: 8px;
+        background: #FFFFFF; border: 1px solid #1326194D; overflow: clip;
+      }
+      .s3-token-field .ph {
+        position: absolute; left: 15.5px; top: 9.5px;
+        font-size: 14px; line-height: 140%; color: #1326194D; white-space: nowrap;
+      }
+      .s3-token-field .fade {
+        position: absolute; left: 223.5px; top: -2.5px; width: 64px; height: 44px;
+        background: linear-gradient(270deg, #FFFFFF 0%, #FFFFFF00 100%);
+      }
+      .s3-token-field .affordance {
+        position: absolute; left: 262.5px; top: 9.5px;
+        font-size: 14px; line-height: 140%; color: #227322; white-space: nowrap;
+      }
+      .s3-token-field .affordance.is-warn { left: auto; right: 16.5px; color: #E54D00; }
+
+      .s3-scratch {
+        position: absolute; left: 24px; bottom: 24px; height: 40px; display: flex; align-items: center;
+        font-size: 14px; line-height: 140%; color: #227322; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+      }
+      .s3-generate {
+        position: absolute; left: 497.5px; bottom: 24px;
+        height: 40px; display: flex; align-items: center; justify-content: center; gap: 4px;
+        padding: 8px 12px; border-radius: 8px; border: none; cursor: pointer;
+        background: #132619; color: #F2EFE5; font-size: 14px; line-height: 140%; white-space: nowrap;
+      }
+
+      /* ---- right column: the draft that has not been generated yet ---- */
+      .s3-right { position: absolute; left: 640px; top: 64px; width: 640px; height: 704px; background: #F9F7F2; overflow: clip; }
+      .s3-draft-card {
+        position: absolute; left: 24px; top: 24px; width: 592px; height: 680px; box-sizing: border-box;
+        background: #FFFFFF; border-radius: 8px 8px 0 0; overflow: clip;
+        border-left: 1px solid #1326194D; border-right: 1px solid #1326194D; border-top: 1px solid #1326194D;
+      }
+      .s3-draft-placeholder {
+        position: absolute; left: 31px; top: 31px; width: 528px;
+        font-size: 14px; line-height: 150%; color: #132619A6;
+      }
+      .s3-draft-fade { position: absolute; left: 0; bottom: 0; width: 100%; height: 128px; background: linear-gradient(180deg, #FFFFFF00 0%, #FFFFFF 75%); }
+
+      /* =========================================================================
+         SCREEN 4 — "Alex Johnson, Recommendation letter" finished letter.
+         Nav is 68px here (vs 64px on s1/s3), so all three columns below it
+         are pinned to top:68/height:700 rather than s3's 64/704.
+         ========================================================================= */
+      #s4 { background: #F9F7F2; }
+
+      .s4-nav {
+        position: absolute; left: 0; top: 0; width: 1280px; height: 68px; background: #132619;
+        display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; box-sizing: border-box;
+      }
+      .s4-nav-left { display: flex; align-items: center; gap: 24px; cursor: pointer; }
+      .s4-nav-left .flower-mark { width: 24px; height: 22.67px; color: #77CC5B; flex-shrink: 0; }
+      .s4-house { width: 28.8px; height: 28.8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .s4-house svg { width: 18px; height: 18.73px; }
+      .s4-sep { width: 1px; height: 22px; background: #77CC5B; flex-shrink: 0; }
+      .s4-title { font-size: 16px; line-height: 120%; color: #FFFFFF; white-space: pre; }
+
+      .s4-nav-right { display: flex; align-items: center; gap: 16px; }
+      .s4-rewrite {
+        display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 8px 12px; border-radius: 4px;
+        border: none; cursor: pointer; background: #F23D97; color: #F2EFE5; font-size: 14px; line-height: 140%; white-space: nowrap;
+      }
+      .s4-rewrite svg { width: 18px; height: 18px; flex-shrink: 0; }
+      .s4-status {
+        position: relative; display: flex; align-items: center; justify-content: center; gap: 8px;
+        height: 32px; padding: 4px 12px; border-radius: 64px; background: #4588E5; cursor: pointer; border: none;
+      }
+      .s4-status span { font-size: 12px; line-height: 140%; letter-spacing: 0.05em; text-transform: uppercase; color: #F2EFE5; white-space: nowrap; }
+      .s4-status svg { width: 20px; height: 10px; flex-shrink: 0; }
+      .s4-download {
+        display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 8px 12px; border-radius: 8px;
+        border: none; cursor: pointer; background: #F9F7F2; color: #132619; font-size: 14px; line-height: 140%; white-space: nowrap;
+      }
+      .s4-download svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+      /* ---- three columns below the nav ---- */
+      .s4-left { position: absolute; left: 0; top: 68px; width: 320px; height: 700px; background: #F9F7F2; overflow: clip; }
+      .s4-center { position: absolute; left: 320px; top: 68px; width: 640px; height: 700px; background: #F9F7F2; overflow: clip; }
+      .s4-right { position: absolute; left: 960px; top: 68px; width: 320px; height: 700px; background: #F9F7F2; overflow: clip; }
+
+      /* ---- left: student facts panel ---- */
+      .s4-student-name { position: absolute; left: 24px; top: 24px; font-size: 16px; line-height: 100%; color: #132619; white-space: pre; }
+      .s4-student-school { position: absolute; left: 24px; top: 40px; font-size: 14px; line-height: 140%; color: #132619A3; white-space: pre; }
+      .s4-left-rule { position: absolute; left: 0; top: 76px; width: 100%; height: 0; border-top: 1px solid #1326194D; }
+
+      .s4-fact { position: absolute; left: 0; width: 320px; padding: 24px; box-sizing: border-box; border-bottom: 1px solid #1326194D; }
+      .s4-fact-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+      .s4-fact-head .title { font-size: 16px; line-height: 120%; color: #132619; }
+      .s4-fact-head svg { width: 9px; height: 4.5px; color: #132619; flex-shrink: 0; transition: transform 0.2s ease; }
+      .s4-fact.is-collapsed .s4-fact-head svg { transform: rotate(-90deg); }
+      .s4-fact-body { margin-top: 12px; font-size: 12px; line-height: 125%; color: #132619A6; white-space: pre-wrap; overflow: clip; }
+      .s4-fact.is-collapsed .s4-fact-body { display: none; }
+
+      .s4-left-bottom {
+        position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; box-sizing: border-box;
+        border-top: 1px solid #1326194D; background: #FFFFFFA6; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+      }
+      .s4-add-info {
+        width: 100%; height: 36px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px;
+        background: #FFFFFF; outline: 1px solid #1326194D; outline-offset: -1px; border-radius: 8px; border: none; cursor: pointer;
+        font-size: 14px; line-height: 140%; color: #132619;
+      }
+      .s4-add-info svg { width: 18px; height: 18px; }
+
+      /* ---- center: letter body ---- */
+      .s4-card {
+        position: absolute; left: 24px; top: 24px; width: 592px; height: 676px; box-sizing: border-box;
+        background: #FFFFFF; border-left: 1px solid #1326194D; border-right: 1px solid #1326194D; border-top: 1px solid #1326194D;
+        border-radius: 8px 8px 0 0; overflow: clip;
+      }
+      .s4-highlight { position: absolute; left: 50%; top: 115px; transform: translateX(-50%); overflow: visible; }
+      .s4-letter { position: absolute; left: 31px; top: 31px; width: 528px; font-size: 14px; line-height: 150%; color: #132619; white-space: pre-wrap; }
+      .s4-wordcount, .s4-match {
+        position: absolute; top: 633px; display: flex; align-items: center; gap: 4px;
+        font-size: 12px; line-height: 150%; color: #132619A6; white-space: nowrap;
+      }
+      .s4-wordcount { left: 478px; }
+      .s4-match { left: 31px; }
+      .s4-wordcount svg, .s4-match svg { width: 16px; height: 16px; flex-shrink: 0; color: #132619A6; }
+
+      .s4-toolbar {
+        position: absolute; left: calc(50% + 60.5px); top: 178px; transform: translateX(-50%);
+        display: flex; align-items: stretch; background: #FFFFFF; border-radius: 8px;
+        outline: 1px solid #1326194D; outline-offset: -1px; box-shadow: 0 0 24px #00000026;
+        padding: 9px 12px; gap: 12px; z-index: 2;
+      }
+      .s4-toolbar-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #132619; cursor: pointer; }
+      .s4-toolbar-item.is-accent { color: #F23D97; }
+      .s4-toolbar-item svg { width: 18px; height: 18px; }
+      .s4-toolbar-item span { font-size: 12px; line-height: 150%; white-space: nowrap; }
+      .s4-toolbar-divider { width: 1px; align-self: stretch; background: #1326194D; }
+
+      .s4-format-bar {
+        position: absolute; left: 223px; top: 615px; width: 144px; height: 36px; box-sizing: border-box;
+        display: flex; align-items: center; justify-content: space-between; padding: 0 10px;
+        background: #FFFFFF; outline: 1px solid #1326194D; outline-offset: -1px; border-radius: 8px;
+      }
+      .s4-format-bar .fmt-btn { font-size: 13px; line-height: 1; color: #132619A6; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
+      .s4-format-bar svg.fmt-btn { color: #132619A6; }
+      .s4-format-divider { width: 1px; height: 16px; background: #1326194D; flex-shrink: 0; }
+
+      /* ---- right: editor / suggestions panel ---- */
+      .s4-tabs {
+        position: absolute; left: 24px; top: 640px; width: 272px; height: 36px; box-sizing: border-box;
+        display: flex; background: #FFFFFF; outline: 1px solid #1326194D; outline-offset: -1px; border-radius: 4px; overflow: visible;
+      }
+      .s4-tab { position: relative; flex: 1 0 0; display: flex; align-items: center; justify-content: center; opacity: 0.5; cursor: pointer; }
+      .s4-tab.is-active { opacity: 1; }
+      .s4-tab + .s4-tab { border-left: 1px solid #1326194D; }
+      .s4-tab svg, .s4-tab img { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 18px; height: 18px; }
+
+      .s4-editor-card {
+        position: absolute; left: 24px; top: 24px; width: 272px; height: 595px; box-sizing: border-box;
+        background: #FFFFFF; outline: 1px solid #1326194D; outline-offset: -1px; border-radius: 8px; overflow: clip;
+      }
+      .s4-editor-head {
+        display: flex; align-items: center; gap: 6px; padding: 16px; box-sizing: border-box; border-bottom: 1px solid #D0D4D1;
+        font-size: 16px; line-height: 100%; letter-spacing: -0.02em; color: #132619;
+      }
+      .s4-editor-head img { width: 18px; height: 18px; }
+      .s4-suggestion {
+        position: absolute; right: 15px; top: 57px; width: 240px; box-sizing: border-box;
+        background: #77CC5B1A; outline: 1px solid #1326194D; outline-offset: -1px; border-radius: 4px; padding: 12px;
+        display: flex; flex-direction: column; gap: 12px;
+      }
+      .s4-suggestion-head { display: flex; align-items: center; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid #1326194D; font-size: 12px; line-height: 150%; color: #132619A6; }
+      .s4-suggestion-head svg { width: 16px; height: 16px; flex-shrink: 0; }
+      .s4-suggestion-body { font-size: 12px; line-height: 125%; letter-spacing: -0.02em; color: #132619; }
+      .s4-suggestion-dismiss { align-self: flex-start; font-size: 12px; line-height: 125%; letter-spacing: -0.02em; color: #132619A6; text-decoration: underline; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="browser" id="browser">
+      <!-- ================= BROWSER CHROME ================= -->
+      <div class="chrome">
+        <div class="cr-strip">
+          <div class="cr-lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+
+          <div class="cr-tab">
+            <svg class="cr-fav" viewBox="0 0 24 22.67" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+              <g transform="matrix(1 0 0 1 0 0.665)">
+                <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" />
+                <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" />
+                <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" />
+                <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" />
+                <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" />
+                <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" />
+              </g>
+            </svg>
+            <div class="cr-title"><span>Counsellor · Kollegio Assistant</span></div>
+            <svg class="cr-x" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </div>
+
+          <div class="cr-new">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="cr-bar">
+          <div class="cr-btn is-off">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+          </div>
+          <div class="cr-btn is-off">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
+          </div>
+          <div class="cr-btn">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />
+            </svg>
+          </div>
+
+          <div class="cr-omni">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
+            </svg>
+            <div class="cr-url"><span><b>app.kollegio.com</b>/counsellor</span></div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2.5l2.9 5.88 6.5.95-4.7 4.58 1.11 6.47L12 17.32 6.19 20.38 7.3 13.91 2.6 9.33l6.5-.95z" />
+            </svg>
+          </div>
+
+          <div class="cr-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="1.8" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M15.5 2A2.5 2.5 0 0 1 18 4.5V7h2.5a2.5 2.5 0 0 1 0 5H18v2.5a2.5 2.5 0 0 1-2.5 2.5H13v-2.5a2.5 2.5 0 0 0-5 0V17H5.5A2.5 2.5 0 0 1 3 14.5V12h2.5a2.5 2.5 0 0 0 0-5H3V4.5A2.5 2.5 0 0 1 5.5 2H8v2.5a2.5 2.5 0 0 0 5 0V2z" />
+            </svg>
+          </div>
+          <div class="cr-avatar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= PAGE ================= -->
+      <div class="page" id="page">
+
+        <!-- ============================================================
+             SCREEN 1 — "How would you like to begin?"
+             ============================================================ -->
+        <div class="screen" id="s1">
+          <div class="s1-nav">
+            <div class="s1-logo">
+              <svg class="flower-mark" viewBox="0 0 24 22.67" xmlns="http://www.w3.org/2000/svg">
+                <g transform="matrix(1 0 0 1 0 0.665)">
+                  <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" />
+                  <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" />
+                  <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" />
+                  <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" />
+                  <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" />
+                  <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" />
+                </g>
+              </svg>
+              <svg class="wordmark" viewBox="0 0 102 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M94.457 24.196C92.850 24.196 91.419 23.855 90.160 23.169C88.906 22.465 87.924 21.473 87.220 20.196C86.538 18.896 86.197 17.364 86.197 15.600C86.197 13.836 86.550 12.338 87.254 11.038C87.958 9.738 88.928 8.734 90.160 8.030C91.415 7.304 92.846 6.940 94.457 6.940C96.068 6.940 97.495 7.292 98.753 7.997C100.008 8.701 100.989 9.716 101.694 11.038C102.398 12.338 102.750 13.858 102.750 15.600C102.750 17.341 102.398 18.896 101.694 20.196C100.989 21.473 100.008 22.465 98.753 23.169C97.498 23.851 96.068 24.196 94.457 24.196ZM94.457 21.023C95.292 21.023 96.019 20.814 96.637 20.394C97.274 19.952 97.772 19.327 98.124 18.510C98.476 17.694 98.652 16.723 98.652 15.600C98.652 13.881 98.266 12.547 97.495 11.600C96.723 10.630 95.712 10.146 94.457 10.146C93.640 10.146 92.914 10.367 92.277 10.809C91.659 11.229 91.176 11.847 90.823 12.660C90.471 13.476 90.295 14.457 90.295 15.600C90.295 16.742 90.460 17.694 90.790 18.510C91.142 19.327 91.625 19.952 92.243 20.394C92.880 20.814 93.618 21.023 94.457 21.023ZM82.328 24.065C81.691 24.065 81.193 23.866 80.841 23.469C80.489 23.072 80.313 22.499 80.313 21.750C80.313 21.750 80.313 9.255 80.313 9.255C80.313 8.506 80.489 7.933 80.841 7.536C81.193 7.139 81.688 6.940 82.328 6.940C82.969 6.940 83.463 7.139 83.815 7.536C84.167 7.933 84.343 8.506 84.343 9.255C84.343 9.255 84.343 21.750 84.343 21.750C84.343 22.499 84.167 23.072 83.815 23.469C83.463 23.866 82.969 24.065 82.328 24.065ZM82.362 5.356C81.680 5.356 81.096 5.124 80.613 4.663C80.152 4.180 79.920 3.596 79.920 2.910C79.920 2.225 80.152 1.622 80.613 1.157C81.096 0.693 81.680 0.464 82.362 0.464C83.044 0.464 83.650 0.697 84.111 1.157C84.576 1.622 84.804 2.202 84.804 2.910C84.804 3.618 84.572 4.176 84.111 4.663C83.650 5.128 83.066 5.356 82.362 5.356ZM69.877 30.938C68.158 30.938 66.727 30.630 65.581 30.012C64.435 29.417 63.611 28.612 63.105 27.600C62.798 26.960 62.685 26.387 62.775 25.881C62.865 25.375 63.094 24.978 63.468 24.690C63.865 24.424 64.315 24.293 64.824 24.293C65.334 24.293 65.693 24.413 65.982 24.656C66.266 24.922 66.499 25.297 66.675 25.780C66.941 26.462 67.345 26.960 67.896 27.267C68.469 27.597 69.173 27.761 70.012 27.761C71.113 27.761 72.027 27.432 72.754 26.769C73.503 26.128 73.878 25.237 73.878 24.091C73.878 24.091 73.878 22.338 73.878 22.338C73.878 21.521 73.934 20.851 74.042 20.323C73.514 21.139 72.833 21.787 71.994 22.274C71.177 22.757 70.188 23.001 69.019 23.001C67.611 23.001 66.356 22.671 65.255 22.008C64.154 21.345 63.296 20.409 62.678 19.199C62.060 17.967 61.753 16.510 61.753 14.836C61.753 13.162 62.082 11.828 62.745 10.637C63.427 9.424 64.307 8.510 65.390 7.892C66.469 7.251 67.604 6.933 68.791 6.933C70.136 6.933 71.214 7.176 72.027 7.659C72.844 8.143 73.514 8.851 74.042 9.776C73.975 9.510 73.945 9.259 73.945 9.015C73.945 8.375 74.110 7.880 74.440 7.528C74.792 7.176 75.275 7.000 75.893 7.000C76.511 7.000 77.028 7.199 77.380 7.596C77.732 7.993 77.908 8.566 77.908 9.315C77.908 9.315 77.908 23.098 77.908 23.098C77.908 25.675 77.181 27.627 75.728 28.949C74.297 30.271 72.349 30.934 69.881 30.934C69.881 30.934 69.877 30.938 69.877 30.938ZM70.042 19.799C70.836 19.799 71.540 19.589 72.155 19.169C72.773 18.750 73.256 18.165 73.608 17.416C73.960 16.667 74.136 15.806 74.136 14.840C74.136 13.517 73.750 12.405 72.979 11.502C72.207 10.600 71.229 10.146 70.038 10.146C69.244 10.146 68.529 10.356 67.892 10.776C67.255 11.173 66.746 11.735 66.371 12.461C66.019 13.165 65.843 13.959 65.843 14.840C65.843 15.810 66.019 16.667 66.371 17.416C66.746 18.165 67.240 18.750 67.858 19.169C68.495 19.589 69.225 19.799 70.038 19.799C70.038 19.799 70.042 19.799 70.042 19.799ZM52.901 24.196C51.294 24.196 49.864 23.855 48.605 23.169C47.373 22.488 46.403 21.495 45.698 20.196C45.017 18.896 44.676 17.330 44.676 15.502C44.676 13.828 45.017 12.341 45.698 11.042C46.403 9.742 47.373 8.738 48.605 8.034C49.837 7.307 51.227 6.944 52.767 6.944C54.306 6.944 55.729 7.274 56.831 7.937C57.932 8.596 58.767 9.457 59.340 10.514C59.913 11.551 60.266 12.663 60.397 13.851C60.528 14.929 60.419 15.649 60.067 16.001C59.737 16.353 59.153 16.529 58.318 16.529C58.318 16.529 48.804 16.529 48.804 16.529C48.826 17.386 49.002 18.158 49.332 18.843C49.684 19.506 50.167 20.034 50.785 20.431C51.403 20.829 52.107 21.027 52.901 21.027C53.651 21.027 54.310 20.862 54.883 20.533C55.456 20.181 55.876 19.716 56.138 19.143C56.336 18.724 56.602 18.405 56.932 18.184C57.261 17.941 57.636 17.821 58.056 17.821C58.539 17.821 58.947 17.974 59.277 18.285C59.629 18.570 59.827 18.967 59.872 19.476C59.917 19.982 59.764 20.533 59.408 21.128C58.902 21.986 58.074 22.716 56.932 23.308C55.786 23.904 54.445 24.199 52.901 24.199C52.901 24.199 52.901 24.196 52.901 24.196ZM56.400 13.618C56.377 12.517 56.025 11.633 55.344 10.974C54.684 10.293 53.812 9.948 52.733 9.948C51.654 9.948 50.751 10.289 50.025 10.974C49.298 11.656 48.878 12.540 48.770 13.618C48.770 13.618 56.400 13.618 56.400 13.618ZM40.773 24.065C40.136 24.065 39.638 23.866 39.286 23.469C38.933 23.072 38.757 22.499 38.757 21.750C38.757 21.750 38.757 2.315 38.757 2.315C38.757 1.566 38.933 0.993 39.286 0.596C39.638 0.199 40.136 0.000 40.773 0.000C41.409 0.000 41.908 0.199 42.260 0.596C42.612 0.993 42.788 1.566 42.788 2.315C42.788 2.315 42.788 21.750 42.788 21.750C42.788 22.499 42.612 23.072 42.260 23.469C41.908 23.866 41.413 24.065 40.773 24.065ZM34.296 24.065C33.656 24.065 33.161 23.866 32.809 23.469C32.457 23.072 32.281 22.499 32.281 21.750C32.281 21.750 32.281 2.315 32.281 2.315C32.281 1.566 32.457 0.993 32.809 0.596C33.161 0.199 33.656 0.000 34.296 0.000C34.937 0.000 35.431 0.199 35.783 0.596C36.135 0.993 36.311 1.566 36.311 2.315C36.311 2.315 36.311 21.750 36.311 21.750C36.311 22.499 36.135 23.072 35.783 23.469C35.431 23.866 34.937 24.065 34.296 24.065ZM22.096 24.196C20.489 24.196 19.058 23.855 17.804 23.169C16.549 22.465 15.567 21.473 14.863 20.196C14.181 18.896 13.841 17.364 13.841 15.600C13.841 13.836 14.193 12.338 14.897 11.038C15.601 9.738 16.571 8.734 17.804 8.030C19.058 7.304 20.489 6.940 22.096 6.940C23.703 6.940 25.134 7.292 26.389 7.997C27.644 8.701 28.625 9.716 29.329 11.038C30.034 12.338 30.386 13.858 30.386 15.600C30.386 17.341 30.034 18.896 29.329 20.196C28.625 21.473 27.644 22.465 26.389 23.169C25.134 23.851 23.703 24.196 22.096 24.196ZM22.096 21.023C22.932 21.023 23.658 20.814 24.276 20.394C24.917 19.952 25.411 19.327 25.763 18.510C26.115 17.694 26.292 16.723 26.292 15.600C26.292 13.881 25.906 12.547 25.134 11.600C24.362 10.630 23.351 10.146 22.096 10.146C21.280 10.146 20.553 10.367 19.916 10.809C19.298 11.229 18.815 11.847 18.463 12.660C18.111 13.476 17.935 14.457 17.935 15.600C17.935 16.742 18.100 17.694 18.429 18.510C18.781 19.327 19.264 19.952 19.883 20.394C20.523 20.814 21.257 21.023 22.096 21.023ZM13.114 20.495C13.114 20.495 8.346 14.353 8.346 14.353C8.346 14.353 12.189 10.412 12.189 10.412C12.739 9.839 12.994 9.289 12.949 8.761C12.927 8.233 12.717 7.802 12.320 7.472C11.923 7.143 11.514 6.978 11.099 6.978C10.878 6.978 10.645 7.034 10.406 7.143C10.162 7.251 9.934 7.409 9.713 7.607C9.713 7.607 9.548 7.772 9.548 7.772C9.548 7.772 5.188 12.431 5.188 12.431C5.012 12.630 4.836 12.828 4.660 13.027C4.615 13.072 4.405 13.345 4.030 13.854C4.030 13.854 4.030 2.315 4.030 2.315C4.030 1.566 3.854 0.993 3.502 0.596C3.150 0.199 2.656 0.000 2.015 0.000C1.375 0.000 0.880 0.199 0.528 0.596C0.176 0.993 0.000 1.566 0.000 2.315C0.000 2.315 0.000 21.750 0.000 21.750C0.000 22.499 0.176 23.072 0.528 23.469C0.880 23.866 1.375 24.065 2.015 24.065C2.656 24.065 3.150 23.866 3.502 23.469C3.854 23.072 4.030 22.499 4.030 21.750C4.030 21.750 4.030 18.776 4.030 18.776C4.030 18.776 5.694 17.072 5.694 17.072C5.694 17.072 9.945 23.008 9.945 23.008C10.211 23.360 10.496 23.626 10.803 23.802C11.110 23.978 11.432 24.068 11.762 24.068C12.204 24.068 12.631 23.915 13.050 23.604C13.492 23.297 13.743 22.866 13.811 22.315C13.878 21.765 13.646 21.158 13.118 20.499C13.118 20.499 13.114 20.495 13.114 20.495Z" />
+              </svg>
+              <svg class="assistant-mark" viewBox="0 0 122 23" xmlns="http://www.w3.org/2000/svg">
+                <path d="M5.588 23.000C2.761 23.000 0.000 21.206 0.000 18.131C0.000 14.607 2.827 13.390 6.320 12.942C6.320 12.942 8.649 12.653 8.649 12.653C9.979 12.493 10.445 12.013 10.445 11.244C10.445 10.155 9.513 9.194 7.784 9.194C6.353 9.194 5.289 9.738 4.757 10.891C4.391 11.692 3.692 12.301 2.728 12.301C1.164 12.301 0.200 10.731 1.297 9.097C2.495 7.304 4.757 6.279 7.551 6.279C12.507 6.279 14.503 8.841 14.503 13.230C14.503 13.230 14.503 20.758 14.503 20.758C14.503 22.135 13.804 22.872 12.607 22.872C11.376 22.872 10.711 22.135 10.711 21.142C10.711 20.822 10.777 20.533 10.911 20.277C10.046 21.815 8.382 23.000 5.588 23.000ZM4.125 17.971C4.125 19.348 5.256 20.117 6.686 20.117C8.848 20.117 10.578 18.579 10.578 16.369C10.578 16.369 10.578 14.671 10.578 14.671C10.212 14.992 9.646 15.152 8.649 15.344C8.649 15.344 7.318 15.600 7.318 15.600C5.422 15.953 4.125 16.561 4.125 17.971Z" fill="#F2EFE5" />
+                <path d="M23.230 23.000C19.803 23.000 17.375 21.687 16.311 19.733C15.346 17.971 16.544 16.657 17.774 16.657C18.639 16.657 19.437 17.106 19.870 18.163C20.369 19.380 21.400 20.085 23.130 20.085C24.959 20.085 26.090 19.252 26.090 18.067C26.090 17.010 25.192 16.561 23.462 16.209C23.462 16.209 21.500 15.825 21.500 15.825C18.107 15.152 16.144 13.646 16.144 11.052C16.144 8.329 18.839 6.279 22.830 6.279C25.924 6.279 28.153 7.368 29.184 9.065C30.248 10.827 28.951 12.109 27.753 12.109C26.855 12.109 26.090 11.628 25.691 10.731C25.225 9.770 24.227 9.194 22.830 9.194C21.300 9.194 20.136 9.770 20.136 10.891C20.136 11.820 20.801 12.269 22.864 12.685C22.864 12.685 24.826 13.070 24.826 13.070C28.020 13.710 30.082 15.088 30.082 17.843C30.082 20.822 27.421 23.000 23.230 23.000Z" fill="#F2EFE5" />
+                <path d="M38.036 23.000C34.610 23.000 32.181 21.687 31.117 19.733C30.152 17.971 31.350 16.657 32.581 16.657C33.445 16.657 34.244 17.106 34.676 18.163C35.175 19.380 36.206 20.085 37.936 20.085C39.766 20.085 40.896 19.252 40.896 18.067C40.896 17.010 39.998 16.561 38.269 16.209C38.269 16.209 36.306 15.825 36.306 15.825C32.913 15.152 30.951 13.646 30.951 11.052C30.951 8.329 33.645 6.279 37.637 6.279C40.730 6.279 42.959 7.368 43.990 9.065C45.054 10.827 43.757 12.109 42.560 12.109C41.662 12.109 40.896 11.628 40.497 10.731C40.032 9.770 39.034 9.194 37.637 9.194C36.106 9.194 34.942 9.770 34.942 10.891C34.942 11.820 35.608 12.269 37.670 12.685C37.670 12.685 39.632 13.070 39.632 13.070C42.826 13.710 44.888 15.088 44.888 17.843C44.888 20.822 42.227 23.000 38.036 23.000Z" fill="#F2EFE5" />
+                <path d="M48.418 22.872C47.121 22.872 46.389 22.071 46.389 20.630C46.389 20.630 46.389 8.521 46.389 8.521C46.389 7.079 47.121 6.279 48.418 6.279C49.715 6.279 50.447 7.079 50.447 8.521C50.447 8.521 50.447 20.630 50.447 20.630C50.447 22.071 49.715 22.872 48.418 22.872ZM45.990 2.370C45.990 1.025 47.054 0.000 48.451 0.000C49.848 0.000 50.913 1.025 50.913 2.370C50.913 3.716 49.848 4.741 48.451 4.741C47.054 4.741 45.990 3.716 45.990 2.370Z" fill="#F2EFE5" />
+                <path d="M59.300 23.000C55.874 23.000 53.445 21.687 52.381 19.733C51.416 17.971 52.614 16.657 53.845 16.657C54.710 16.657 55.508 17.106 55.940 18.163C56.439 19.380 57.470 20.085 59.200 20.085C61.030 20.085 62.161 19.252 62.161 18.067C62.161 17.010 61.262 16.561 59.533 16.209C59.533 16.209 57.570 15.825 57.570 15.825C54.177 15.152 52.215 13.646 52.215 11.052C52.215 8.329 54.909 6.279 58.901 6.279C61.994 6.279 64.223 7.368 65.254 9.065C66.319 10.827 65.021 12.109 63.824 12.109C62.926 12.109 62.161 11.628 61.761 10.731C61.296 9.770 60.298 9.194 58.901 9.194C57.371 9.194 56.206 9.770 56.206 10.891C56.206 11.820 56.872 12.269 58.934 12.685C58.934 12.685 60.897 13.070 60.897 13.070C64.090 13.710 66.152 15.088 66.152 17.843C66.152 20.822 63.491 23.000 59.300 23.000Z" fill="#F2EFE5" />
+                <path d="M74.874 22.712C71.748 22.712 69.652 21.270 69.652 17.554C69.652 17.554 69.652 9.898 69.652 9.898C69.652 9.898 67.423 9.898 67.423 9.898C66.259 9.898 65.561 9.322 65.561 8.329C65.561 7.336 66.259 6.791 67.423 6.791C67.423 6.791 69.652 6.791 69.652 6.791C69.652 6.791 69.652 3.011 69.652 3.011C69.652 1.570 70.384 0.769 71.681 0.769C72.978 0.769 73.710 1.570 73.710 3.011C73.710 3.011 73.710 6.791 73.710 6.791C73.710 6.791 76.238 6.791 76.238 6.791C77.402 6.791 78.101 7.336 78.101 8.329C78.101 9.322 77.402 9.898 76.238 9.898C76.238 9.898 73.710 9.898 73.710 9.898C73.710 9.898 73.710 17.202 73.710 17.202C73.710 18.579 74.542 19.572 75.639 19.508C75.639 19.508 75.806 19.508 75.806 19.508C76.937 19.508 77.469 20.117 77.469 21.046C77.469 21.719 77.103 22.231 76.305 22.519C75.906 22.648 75.440 22.712 74.874 22.712Z" fill="#F2EFE5" />
+                <path d="M83.544 23.000C80.716 23.000 77.955 21.206 77.955 18.131C77.955 14.607 80.783 13.390 84.276 12.942C84.276 12.942 86.604 12.653 86.604 12.653C87.935 12.493 88.400 12.013 88.400 11.244C88.400 10.155 87.469 9.194 85.739 9.194C84.309 9.194 83.244 9.738 82.712 10.891C82.346 11.692 81.648 12.301 80.683 12.301C79.120 12.301 78.155 10.731 79.253 9.097C80.450 7.304 82.712 6.279 85.506 6.279C90.463 6.279 92.458 8.841 92.458 13.230C92.458 13.230 92.458 20.758 92.458 20.758C92.458 22.135 91.760 22.872 90.562 22.872C89.332 22.872 88.666 22.135 88.666 21.142C88.666 20.822 88.733 20.533 88.866 20.277C88.001 21.815 86.338 23.000 83.544 23.000ZM82.080 17.971C82.080 19.348 83.211 20.117 84.641 20.117C86.804 20.117 88.533 18.579 88.533 16.369C88.533 16.369 88.533 14.671 88.533 14.671C88.167 14.992 87.602 15.152 86.604 15.344C86.604 15.344 85.273 15.600 85.273 15.600C83.377 15.953 82.080 16.561 82.080 17.971Z" fill="#F2EFE5" />
+                <path d="M96.761 22.872C95.464 22.872 94.732 22.071 94.732 20.630C94.732 20.630 94.732 8.585 94.732 8.585C94.732 7.143 95.464 6.343 96.728 6.343C97.992 6.343 98.723 7.175 98.723 8.393C98.723 8.681 98.690 8.905 98.657 9.033C99.555 7.464 101.085 6.279 103.646 6.279C107.239 6.279 109.368 8.713 109.368 12.557C109.368 12.557 109.368 20.630 109.368 20.630C109.368 22.071 108.636 22.872 107.339 22.872C106.041 22.872 105.310 22.071 105.310 20.630C105.310 20.630 105.310 13.134 105.310 13.134C105.310 10.827 104.145 9.386 102.249 9.386C100.254 9.386 98.790 11.084 98.790 13.262C98.790 13.262 98.790 20.630 98.790 20.630C98.790 22.071 98.058 22.872 96.761 22.872Z" fill="#F2EFE5" />
+                <path d="M118.773 22.712C115.647 22.712 113.551 21.270 113.551 17.554C113.551 17.554 113.551 9.898 113.551 9.898C113.551 9.898 111.322 9.898 111.322 9.898C110.158 9.898 109.460 9.322 109.460 8.329C109.460 7.336 110.158 6.791 111.322 6.791C111.322 6.791 113.551 6.791 113.551 6.791C113.551 6.791 113.551 3.011 113.551 3.011C113.551 1.570 114.283 0.769 115.580 0.769C116.877 0.769 117.609 1.570 117.609 3.011C117.609 3.011 117.609 6.791 117.609 6.791C117.609 6.791 120.137 6.791 120.137 6.791C121.301 6.791 122.000 7.336 122.000 8.329C122.000 9.322 121.301 9.898 120.137 9.898C120.137 9.898 117.609 9.898 117.609 9.898C117.609 9.898 117.609 17.202 117.609 17.202C117.609 18.579 118.441 19.572 119.538 19.508C119.538 19.508 119.705 19.508 119.705 19.508C120.836 19.508 121.368 20.117 121.368 21.046C121.368 21.719 121.002 22.231 120.204 22.519C119.805 22.648 119.339 22.712 118.773 22.712Z" fill="#F2EFE5" />
+              </svg>
+            </div>
+            <div class="s1-nav-right">
+              <div class="s1-bell">
+                <svg viewBox="0 0 17.48 20" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M14.739 6.000C14.739 4.409 14.107 2.883 12.982 1.757C11.856 0.632 10.330 0.000 8.739 0.000C7.148 0.000 5.622 0.632 4.496 1.757C3.371 2.883 2.739 4.409 2.739 6.000C2.739 9.090 1.960 11.206 1.089 12.605C0.354 13.786 -0.013 14.376 0.000 14.541C0.015 14.723 0.054 14.793 0.201 14.902C0.333 15.000 0.932 15.000 2.128 15.000L15.350 15.000C16.546 15.000 17.145 15.000 17.277 14.902C17.424 14.793 17.463 14.723 17.478 14.541C17.491 14.376 17.124 13.786 16.389 12.605C15.519 11.206 14.739 9.090 14.739 6.000ZM11.385 19.000C10.680 19.622 9.753 20.000 8.739 20.000C7.725 20.000 6.798 19.622 6.093 19.000" />
+                </svg>
+                <div class="s1-badge">2</div>
+              </div>
+              <div class="avatar" style="width:40px;height:40px;font-size:14px;">M</div>
+            </div>
+          </div>
+
+          <div class="s1-headline">How would you like to begin?</div>
+
+          <div class="s1-cards">
+            <div class="s1-card is-green">
+              <img class="s1-card-illustration" src="assets/019-COUNSELLOR/illustration-kollegio-template-web-dev.svg" alt="" />
+              <div class="s1-card-copy">
+                <div class="s1-card-title-row">
+                  <div class="s1-card-title">Kollegio template</div>
+                  <svg class="s1-card-info" viewBox="0 0 13.33 13.33" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M13.333 6.667C13.333 10.349 10.349 13.333 6.667 13.333C2.985 13.333 0.000 10.349 0.000 6.667C0.000 2.985 2.985 0.000 6.667 0.000C10.349 0.000 13.333 2.985 13.333 6.667ZM6.667 9.333L6.667 6.667M6.667 4.000L6.673 4.000" />
+                  </svg>
+                </div>
+                <div class="s1-card-body">Use our ready-made brag sheet.<br />You can review, add, or edit any questions or sections.</div>
+              </div>
+              <button class="btn-dark" id="s1Btn1" type="button">Start with template</button>
+            </div>
+            <div class="s1-card is-blue">
+              <img class="s1-card-illustration" src="assets/019-COUNSELLOR/illustration-your-template-data-upload.svg" alt="" />
+              <div class="s1-card-copy">
+                <div class="s1-card-title-row">
+                  <div class="s1-card-title">Your template</div>
+                </div>
+                <div class="s1-card-body">Upload the brag sheet format you already use. Kollegio will extract the questions for you.</div>
+              </div>
+              <button class="btn-dark" id="s1Btn2" type="button">Upload your template</button>
+            </div>
+          </div>
+
+          <div class="s1-divider"></div>
+
+          <div class="s1-upload">
+            <div class="s1-upload-title">Upload a already filled brag sheet</div>
+            <div class="s1-upload-body"><a id="s1Btn3">Upload a document</a> with your student's information or achievements to begin writing rightaway.</div>
+          </div>
+        </div>
+
+        <!-- ============================================================
+             SCREEN 2 — Bragsheet Template Editor
+             ============================================================ -->
+        <div class="screen" id="s2" hidden>
+          <div class="s2-header">
+            <div class="s2-title-group">
+              <div class="s2-back" id="s2Back">
+                <svg class="flower-mark" viewBox="0 0 24 22.67" xmlns="http://www.w3.org/2000/svg">
+                  <g transform="matrix(1 0 0 1 0 0.665)">
+                    <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" />
+                    <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" />
+                    <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" />
+                    <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" />
+                    <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" />
+                    <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" />
+                  </g>
+                </svg>
+                <div class="home">
+                  <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M14 7 0 7 7 14M0 7 7 0" />
+                  </svg>
+                </div>
+              </div>
+              <div class="s2-sep"></div>
+              <div class="s2-doc-title">{First Name}&rsquo;s Bragsheet Template #1</div>
+            </div>
+            <div class="s2-actions">
+              <div class="s2-btn is-secondary">Save template</div>
+              <div class="s2-btn is-primary" id="s2Next">Share template</div>
+            </div>
+          </div>
+
+          <div class="s2-sidebar">
+            <div class="s2-newsection">
+              <span>New section</span>
+              <span class="ico">
+                <svg viewBox="0 0 10 10" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M5 0 5 10M0 5 10 5" />
+                </svg>
+              </span>
+            </div>
+
+            <div class="s2-sections">
+              <div class="s2-section is-active">
+                <div class="s2-badge">1</div>
+                <div class="s2-section-text">
+                  <div class="s2-section-label">Personal background</div>
+                  <div class="s2-section-count">1 Questions</div>
+                </div>
+              </div>
+              <div class="s2-section">
+                <div class="s2-badge">2</div>
+                <div class="s2-section-text">
+                  <div class="s2-section-label">Academic achievements</div>
+                  <div class="s2-section-count">2 Questions</div>
+                </div>
+              </div>
+              <div class="s2-section">
+                <div class="s2-badge">3</div>
+                <div class="s2-section-text">
+                  <div class="s2-section-label">Extracurricular activities</div>
+                  <div class="s2-section-count">2 Questions</div>
+                </div>
+              </div>
+              <div class="s2-section is-clamped">
+                <div class="s2-badge">4</div>
+                <div class="s2-section-text">
+                  <div class="s2-section-label">Career goals and personal values</div>
+                  <div class="s2-section-count">2 Questions</div>
+                </div>
+              </div>
+              <div class="s2-section is-clamped">
+                <div class="s2-badge">5</div>
+                <div class="s2-section-text">
+                  <div class="s2-section-label">Personal achievements/projects</div>
+                  <div class="s2-section-count">2 Questions</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="s2-panel">
+            <div class="s2-panel-title">Personal background</div>
+            <div class="s2-questions">
+              <div class="s2-q">
+                <div class="s2-q-head">
+                  <div class="s2-q-left">
+                    <div class="s2-q-num">
+                      <span>1</span>
+                      <svg viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 6 16 6 10 0M16 6 10 12" /></svg>
+                    </div>
+                    <div class="s2-q-title">Full Name</div>
+                  </div>
+                  <div class="s2-q-actions">
+                    <svg class="bin" viewBox="0 0 13.5 15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M3.75 3 3.75 2.4C3.75 1.56 3.75 1.14 3.913 0.819 4.057 0.537 4.287 0.307 4.569 0.163 4.89 0 5.31 0 6.15 0L7.35 0C8.19 0 8.61 0 8.931 0.163 9.213 0.307 9.443 0.537 9.587 0.819 9.75 1.14 9.75 1.56 9.75 2.4L9.75 3M5.25 7.125 5.25 10.875M8.25 7.125 8.25 10.875M0 3 13.5 3M12 3 12 11.4C12 12.66 12 13.29 11.755 13.771 11.539 14.195 11.195 14.539 10.771 14.755 10.29 15 9.66 15 8.4 15L5.1 15C3.84 15 3.21 15 2.729 14.755 2.305 14.539 1.961 14.195 1.745 13.771 1.5 13.29 1.5 12.66 1.5 11.4L1.5 3" /></svg>
+                    <svg class="dots" viewBox="0 0 6.75 12" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><circle cx="1.4" cy="1.4" r="1.4" /><circle cx="5.35" cy="1.4" r="1.4" /><circle cx="1.4" cy="6" r="1.4" /><circle cx="5.35" cy="6" r="1.4" /><circle cx="1.4" cy="10.6" r="1.4" /><circle cx="5.35" cy="10.6" r="1.4" /></svg>
+                  </div>
+                </div>
+                <div class="s2-q-answer">
+                  <span>Select answer type</span>
+                  <svg viewBox="0 0 12 6" fill="none" stroke="#227322" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 0 6 6 12 0" /></svg>
+                </div>
+              </div>
+
+              <hr class="s2-q-divider" />
+
+              <div class="s2-q">
+                <div class="s2-q-head">
+                  <div class="s2-q-left">
+                    <div class="s2-q-num">
+                      <span>2</span>
+                      <svg viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 6 16 6 10 0M16 6 10 12" /></svg>
+                    </div>
+                    <div class="s2-q-title">Email Address</div>
+                  </div>
+                  <div class="s2-q-actions">
+                    <svg class="bin" viewBox="0 0 13.5 15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M3.75 3 3.75 2.4C3.75 1.56 3.75 1.14 3.913 0.819 4.057 0.537 4.287 0.307 4.569 0.163 4.89 0 5.31 0 6.15 0L7.35 0C8.19 0 8.61 0 8.931 0.163 9.213 0.307 9.443 0.537 9.587 0.819 9.75 1.14 9.75 1.56 9.75 2.4L9.75 3M5.25 7.125 5.25 10.875M8.25 7.125 8.25 10.875M0 3 13.5 3M12 3 12 11.4C12 12.66 12 13.29 11.755 13.771 11.539 14.195 11.195 14.539 10.771 14.755 10.29 15 9.66 15 8.4 15L5.1 15C3.84 15 3.21 15 2.729 14.755 2.305 14.539 1.961 14.195 1.745 13.771 1.5 13.29 1.5 12.66 1.5 11.4L1.5 3" /></svg>
+                    <svg class="dots" viewBox="0 0 6.75 12" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><circle cx="1.4" cy="1.4" r="1.4" /><circle cx="5.35" cy="1.4" r="1.4" /><circle cx="1.4" cy="6" r="1.4" /><circle cx="5.35" cy="6" r="1.4" /><circle cx="1.4" cy="10.6" r="1.4" /><circle cx="5.35" cy="10.6" r="1.4" /></svg>
+                  </div>
+                </div>
+                <div class="s2-q-answer">
+                  <span>Select answer type</span>
+                  <svg viewBox="0 0 12 6" fill="none" stroke="#227322" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 0 6 6 12 0" /></svg>
+                </div>
+              </div>
+
+              <hr class="s2-q-divider" />
+
+              <div class="s2-q is-wrapped">
+                <div class="s2-q-head">
+                  <div class="s2-q-left">
+                    <div class="s2-q-num">
+                      <span>3</span>
+                      <svg viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 6 16 6 10 0M16 6 10 12" /></svg>
+                    </div>
+                    <div class="s2-q-title">What aspects of your background, upbringing, or community have shaped who you are and what you value?</div>
+                  </div>
+                  <div class="s2-q-actions">
+                    <svg class="bin" viewBox="0 0 13.5 15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M3.75 3 3.75 2.4C3.75 1.56 3.75 1.14 3.913 0.819 4.057 0.537 4.287 0.307 4.569 0.163 4.89 0 5.31 0 6.15 0L7.35 0C8.19 0 8.61 0 8.931 0.163 9.213 0.307 9.443 0.537 9.587 0.819 9.75 1.14 9.75 1.56 9.75 2.4L9.75 3M5.25 7.125 5.25 10.875M8.25 7.125 8.25 10.875M0 3 13.5 3M12 3 12 11.4C12 12.66 12 13.29 11.755 13.771 11.539 14.195 11.195 14.539 10.771 14.755 10.29 15 9.66 15 8.4 15L5.1 15C3.84 15 3.21 15 2.729 14.755 2.305 14.539 1.961 14.195 1.745 13.771 1.5 13.29 1.5 12.66 1.5 11.4L1.5 3" /></svg>
+                    <svg class="dots" viewBox="0 0 6.75 12" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><circle cx="1.4" cy="1.4" r="1.4" /><circle cx="5.35" cy="1.4" r="1.4" /><circle cx="1.4" cy="6" r="1.4" /><circle cx="5.35" cy="6" r="1.4" /><circle cx="1.4" cy="10.6" r="1.4" /><circle cx="5.35" cy="10.6" r="1.4" /></svg>
+                  </div>
+                </div>
+                <div class="s2-q-answer">
+                  <span>Paragraph</span>
+                  <svg viewBox="0 0 12 6" fill="none" stroke="#227322" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 0 6 6 12 0" /></svg>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================================
+             SCREEN 3 — "Writing for {First Name}" AI draft config
+             ============================================================ -->
+        <div class="screen" id="s3" hidden>
+          <div class="s3-nav">
+            <div class="s3-nav-side"><div class="s3-logo">
+              <svg class="flower-mark" viewBox="0 0 24 22.67" xmlns="http://www.w3.org/2000/svg">
+                <g transform="matrix(1 0 0 1 0 0.665)">
+                  <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" />
+                  <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" />
+                  <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" />
+                  <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" />
+                  <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" />
+                  <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" />
+                </g>
+              </svg>
+              <svg class="wordmark" viewBox="0 0 102 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M94.457 24.196C92.850 24.196 91.419 23.855 90.160 23.169C88.906 22.465 87.924 21.473 87.220 20.196C86.538 18.896 86.197 17.364 86.197 15.600C86.197 13.836 86.550 12.338 87.254 11.038C87.958 9.738 88.928 8.734 90.160 8.030C91.415 7.304 92.846 6.940 94.457 6.940C96.068 6.940 97.495 7.292 98.753 7.997C100.008 8.701 100.989 9.716 101.694 11.038C102.398 12.338 102.750 13.858 102.750 15.600C102.750 17.341 102.398 18.896 101.694 20.196C100.989 21.473 100.008 22.465 98.753 23.169C97.498 23.851 96.068 24.196 94.457 24.196ZM94.457 21.023C95.292 21.023 96.019 20.814 96.637 20.394C97.274 19.952 97.772 19.327 98.124 18.510C98.476 17.694 98.652 16.723 98.652 15.600C98.652 13.881 98.266 12.547 97.495 11.600C96.723 10.630 95.712 10.146 94.457 10.146C93.640 10.146 92.914 10.367 92.277 10.809C91.659 11.229 91.176 11.847 90.823 12.660C90.471 13.476 90.295 14.457 90.295 15.600C90.295 16.742 90.460 17.694 90.790 18.510C91.142 19.327 91.625 19.952 92.243 20.394C92.880 20.814 93.618 21.023 94.457 21.023ZM82.328 24.065C81.691 24.065 81.193 23.866 80.841 23.469C80.489 23.072 80.313 22.499 80.313 21.750C80.313 21.750 80.313 9.255 80.313 9.255C80.313 8.506 80.489 7.933 80.841 7.536C81.193 7.139 81.688 6.940 82.328 6.940C82.969 6.940 83.463 7.139 83.815 7.536C84.167 7.933 84.343 8.506 84.343 9.255C84.343 9.255 84.343 21.750 84.343 21.750C84.343 22.499 84.167 23.072 83.815 23.469C83.463 23.866 82.969 24.065 82.328 24.065ZM82.362 5.356C81.680 5.356 81.096 5.124 80.613 4.663C80.152 4.180 79.920 3.596 79.920 2.910C79.920 2.225 80.152 1.622 80.613 1.157C81.096 0.693 81.680 0.464 82.362 0.464C83.044 0.464 83.650 0.697 84.111 1.157C84.576 1.622 84.804 2.202 84.804 2.910C84.804 3.618 84.572 4.176 84.111 4.663C83.650 5.128 83.066 5.356 82.362 5.356ZM69.877 30.938C68.158 30.938 66.727 30.630 65.581 30.012C64.435 29.417 63.611 28.612 63.105 27.600C62.798 26.960 62.685 26.387 62.775 25.881C62.865 25.375 63.094 24.978 63.468 24.690C63.865 24.424 64.315 24.293 64.824 24.293C65.334 24.293 65.693 24.413 65.982 24.656C66.266 24.922 66.499 25.297 66.675 25.780C66.941 26.462 67.345 26.960 67.896 27.267C68.469 27.597 69.173 27.761 70.012 27.761C71.113 27.761 72.027 27.432 72.754 26.769C73.503 26.128 73.878 25.237 73.878 24.091C73.878 24.091 73.878 22.338 73.878 22.338C73.878 21.521 73.934 20.851 74.042 20.323C73.514 21.139 72.833 21.787 71.994 22.274C71.177 22.757 70.188 23.001 69.019 23.001C67.611 23.001 66.356 22.671 65.255 22.008C64.154 21.345 63.296 20.409 62.678 19.199C62.060 17.967 61.753 16.510 61.753 14.836C61.753 13.162 62.082 11.828 62.745 10.637C63.427 9.424 64.307 8.510 65.390 7.892C66.469 7.251 67.604 6.933 68.791 6.933C70.136 6.933 71.214 7.176 72.027 7.659C72.844 8.143 73.514 8.851 74.042 9.776C73.975 9.510 73.945 9.259 73.945 9.015C73.945 8.375 74.110 7.880 74.440 7.528C74.792 7.176 75.275 7.000 75.893 7.000C76.511 7.000 77.028 7.199 77.380 7.596C77.732 7.993 77.908 8.566 77.908 9.315C77.908 9.315 77.908 23.098 77.908 23.098C77.908 25.675 77.181 27.627 75.728 28.949C74.297 30.271 72.349 30.934 69.881 30.934C69.881 30.934 69.877 30.938 69.877 30.938ZM70.042 19.799C70.836 19.799 71.540 19.589 72.155 19.169C72.773 18.750 73.256 18.165 73.608 17.416C73.960 16.667 74.136 15.806 74.136 14.840C74.136 13.517 73.750 12.405 72.979 11.502C72.207 10.600 71.229 10.146 70.038 10.146C69.244 10.146 68.529 10.356 67.892 10.776C67.255 11.173 66.746 11.735 66.371 12.461C66.019 13.165 65.843 13.959 65.843 14.840C65.843 15.810 66.019 16.667 66.371 17.416C66.746 18.165 67.240 18.750 67.858 19.169C68.495 19.589 69.225 19.799 70.038 19.799C70.038 19.799 70.042 19.799 70.042 19.799ZM52.901 24.196C51.294 24.196 49.864 23.855 48.605 23.169C47.373 22.488 46.403 21.495 45.698 20.196C45.017 18.896 44.676 17.330 44.676 15.502C44.676 13.828 45.017 12.341 45.698 11.042C46.403 9.742 47.373 8.738 48.605 8.034C49.837 7.307 51.227 6.944 52.767 6.944C54.306 6.944 55.729 7.274 56.831 7.937C57.932 8.596 58.767 9.457 59.340 10.514C59.913 11.551 60.266 12.663 60.397 13.851C60.528 14.929 60.419 15.649 60.067 16.001C59.737 16.353 59.153 16.529 58.318 16.529C58.318 16.529 48.804 16.529 48.804 16.529C48.826 17.386 49.002 18.158 49.332 18.843C49.684 19.506 50.167 20.034 50.785 20.431C51.403 20.829 52.107 21.027 52.901 21.027C53.651 21.027 54.310 20.862 54.883 20.533C55.456 20.181 55.876 19.716 56.138 19.143C56.336 18.724 56.602 18.405 56.932 18.184C57.261 17.941 57.636 17.821 58.056 17.821C58.539 17.821 58.947 17.974 59.277 18.285C59.629 18.570 59.827 18.967 59.872 19.476C59.917 19.982 59.764 20.533 59.408 21.128C58.902 21.986 58.074 22.716 56.932 23.308C55.786 23.904 54.445 24.199 52.901 24.199C52.901 24.199 52.901 24.196 52.901 24.196ZM56.400 13.618C56.377 12.517 56.025 11.633 55.344 10.974C54.684 10.293 53.812 9.948 52.733 9.948C51.654 9.948 50.751 10.289 50.025 10.974C49.298 11.656 48.878 12.540 48.770 13.618C48.770 13.618 56.400 13.618 56.400 13.618ZM40.773 24.065C40.136 24.065 39.638 23.866 39.286 23.469C38.933 23.072 38.757 22.499 38.757 21.750C38.757 21.750 38.757 2.315 38.757 2.315C38.757 1.566 38.933 0.993 39.286 0.596C39.638 0.199 40.136 0.000 40.773 0.000C41.409 0.000 41.908 0.199 42.260 0.596C42.612 0.993 42.788 1.566 42.788 2.315C42.788 2.315 42.788 21.750 42.788 21.750C42.788 22.499 42.612 23.072 42.260 23.469C41.908 23.866 41.413 24.065 40.773 24.065ZM34.296 24.065C33.656 24.065 33.161 23.866 32.809 23.469C32.457 23.072 32.281 22.499 32.281 21.750C32.281 21.750 32.281 2.315 32.281 2.315C32.281 1.566 32.457 0.993 32.809 0.596C33.161 0.199 33.656 0.000 34.296 0.000C34.937 0.000 35.431 0.199 35.783 0.596C36.135 0.993 36.311 1.566 36.311 2.315C36.311 2.315 36.311 21.750 36.311 21.750C36.311 22.499 36.135 23.072 35.783 23.469C35.431 23.866 34.937 24.065 34.296 24.065ZM22.096 24.196C20.489 24.196 19.058 23.855 17.804 23.169C16.549 22.465 15.567 21.473 14.863 20.196C14.181 18.896 13.841 17.364 13.841 15.600C13.841 13.836 14.193 12.338 14.897 11.038C15.601 9.738 16.571 8.734 17.804 8.030C19.058 7.304 20.489 6.940 22.096 6.940C23.703 6.940 25.134 7.292 26.389 7.997C27.644 8.701 28.625 9.716 29.329 11.038C30.034 12.338 30.386 13.858 30.386 15.600C30.386 17.341 30.034 18.896 29.329 20.196C28.625 21.473 27.644 22.465 26.389 23.169C25.134 23.851 23.703 24.196 22.096 24.196ZM22.096 21.023C22.932 21.023 23.658 20.814 24.276 20.394C24.917 19.952 25.411 19.327 25.763 18.510C26.115 17.694 26.292 16.723 26.292 15.600C26.292 13.881 25.906 12.547 25.134 11.600C24.362 10.630 23.351 10.146 22.096 10.146C21.280 10.146 20.553 10.367 19.916 10.809C19.298 11.229 18.815 11.847 18.463 12.660C18.111 13.476 17.935 14.457 17.935 15.600C17.935 16.742 18.100 17.694 18.429 18.510C18.781 19.327 19.264 19.952 19.883 20.394C20.523 20.814 21.257 21.023 22.096 21.023ZM13.114 20.495C13.114 20.495 8.346 14.353 8.346 14.353C8.346 14.353 12.189 10.412 12.189 10.412C12.739 9.839 12.994 9.289 12.949 8.761C12.927 8.233 12.717 7.802 12.320 7.472C11.923 7.143 11.514 6.978 11.099 6.978C10.878 6.978 10.645 7.034 10.406 7.143C10.162 7.251 9.934 7.409 9.713 7.607C9.713 7.607 9.548 7.772 9.548 7.772C9.548 7.772 5.188 12.431 5.188 12.431C5.012 12.630 4.836 12.828 4.660 13.027C4.615 13.072 4.405 13.345 4.030 13.854C4.030 13.854 4.030 2.315 4.030 2.315C4.030 1.566 3.854 0.993 3.502 0.596C3.150 0.199 2.656 0.000 2.015 0.000C1.375 0.000 0.880 0.199 0.528 0.596C0.176 0.993 0.000 1.566 0.000 2.315C0.000 2.315 0.000 21.750 0.000 21.750C0.000 22.499 0.176 23.072 0.528 23.469C0.880 23.866 1.375 24.065 2.015 24.065C2.656 24.065 3.150 23.866 3.502 23.469C3.854 23.072 4.030 22.499 4.030 21.750C4.030 21.750 4.030 18.776 4.030 18.776C4.030 18.776 5.694 17.072 5.694 17.072C5.694 17.072 9.945 23.008 9.945 23.008C10.211 23.360 10.496 23.626 10.803 23.802C11.110 23.978 11.432 24.068 11.762 24.068C12.204 24.068 12.631 23.915 13.050 23.604C13.492 23.297 13.743 22.866 13.811 22.315C13.878 21.765 13.646 21.158 13.118 20.499C13.118 20.499 13.114 20.495 13.114 20.495Z" />
+              </svg>
+              <svg class="assistant-mark" viewBox="0 0 122 23" xmlns="http://www.w3.org/2000/svg">
+                <path d="M5.588 23.000C2.761 23.000 0.000 21.206 0.000 18.131C0.000 14.607 2.827 13.390 6.320 12.942C6.320 12.942 8.649 12.653 8.649 12.653C9.979 12.493 10.445 12.013 10.445 11.244C10.445 10.155 9.513 9.194 7.784 9.194C6.353 9.194 5.289 9.738 4.757 10.891C4.391 11.692 3.692 12.301 2.728 12.301C1.164 12.301 0.200 10.731 1.297 9.097C2.495 7.304 4.757 6.279 7.551 6.279C12.507 6.279 14.503 8.841 14.503 13.230C14.503 13.230 14.503 20.758 14.503 20.758C14.503 22.135 13.804 22.872 12.607 22.872C11.376 22.872 10.711 22.135 10.711 21.142C10.711 20.822 10.777 20.533 10.911 20.277C10.046 21.815 8.382 23.000 5.588 23.000ZM4.125 17.971C4.125 19.348 5.256 20.117 6.686 20.117C8.848 20.117 10.578 18.579 10.578 16.369C10.578 16.369 10.578 14.671 10.578 14.671C10.212 14.992 9.646 15.152 8.649 15.344C8.649 15.344 7.318 15.600 7.318 15.600C5.422 15.953 4.125 16.561 4.125 17.971Z" fill="#F2EFE5" />
+                <path d="M23.230 23.000C19.803 23.000 17.375 21.687 16.311 19.733C15.346 17.971 16.544 16.657 17.774 16.657C18.639 16.657 19.437 17.106 19.870 18.163C20.369 19.380 21.400 20.085 23.130 20.085C24.959 20.085 26.090 19.252 26.090 18.067C26.090 17.010 25.192 16.561 23.462 16.209C23.462 16.209 21.500 15.825 21.500 15.825C18.107 15.152 16.144 13.646 16.144 11.052C16.144 8.329 18.839 6.279 22.830 6.279C25.924 6.279 28.153 7.368 29.184 9.065C30.248 10.827 28.951 12.109 27.753 12.109C26.855 12.109 26.090 11.628 25.691 10.731C25.225 9.770 24.227 9.194 22.830 9.194C21.300 9.194 20.136 9.770 20.136 10.891C20.136 11.820 20.801 12.269 22.864 12.685C22.864 12.685 24.826 13.070 24.826 13.070C28.020 13.710 30.082 15.088 30.082 17.843C30.082 20.822 27.421 23.000 23.230 23.000Z" fill="#F2EFE5" />
+                <path d="M38.036 23.000C34.610 23.000 32.181 21.687 31.117 19.733C30.152 17.971 31.350 16.657 32.581 16.657C33.445 16.657 34.244 17.106 34.676 18.163C35.175 19.380 36.206 20.085 37.936 20.085C39.766 20.085 40.896 19.252 40.896 18.067C40.896 17.010 39.998 16.561 38.269 16.209C38.269 16.209 36.306 15.825 36.306 15.825C32.913 15.152 30.951 13.646 30.951 11.052C30.951 8.329 33.645 6.279 37.637 6.279C40.730 6.279 42.959 7.368 43.990 9.065C45.054 10.827 43.757 12.109 42.560 12.109C41.662 12.109 40.896 11.628 40.497 10.731C40.032 9.770 39.034 9.194 37.637 9.194C36.106 9.194 34.942 9.770 34.942 10.891C34.942 11.820 35.608 12.269 37.670 12.685C37.670 12.685 39.632 13.070 39.632 13.070C42.826 13.710 44.888 15.088 44.888 17.843C44.888 20.822 42.227 23.000 38.036 23.000Z" fill="#F2EFE5" />
+                <path d="M48.418 22.872C47.121 22.872 46.389 22.071 46.389 20.630C46.389 20.630 46.389 8.521 46.389 8.521C46.389 7.079 47.121 6.279 48.418 6.279C49.715 6.279 50.447 7.079 50.447 8.521C50.447 8.521 50.447 20.630 50.447 20.630C50.447 22.071 49.715 22.872 48.418 22.872ZM45.990 2.370C45.990 1.025 47.054 0.000 48.451 0.000C49.848 0.000 50.913 1.025 50.913 2.370C50.913 3.716 49.848 4.741 48.451 4.741C47.054 4.741 45.990 3.716 45.990 2.370Z" fill="#F2EFE5" />
+                <path d="M59.300 23.000C55.874 23.000 53.445 21.687 52.381 19.733C51.416 17.971 52.614 16.657 53.845 16.657C54.710 16.657 55.508 17.106 55.940 18.163C56.439 19.380 57.470 20.085 59.200 20.085C61.030 20.085 62.161 19.252 62.161 18.067C62.161 17.010 61.262 16.561 59.533 16.209C59.533 16.209 57.570 15.825 57.570 15.825C54.177 15.152 52.215 13.646 52.215 11.052C52.215 8.329 54.909 6.279 58.901 6.279C61.994 6.279 64.223 7.368 65.254 9.065C66.319 10.827 65.021 12.109 63.824 12.109C62.926 12.109 62.161 11.628 61.761 10.731C61.296 9.770 60.298 9.194 58.901 9.194C57.371 9.194 56.206 9.770 56.206 10.891C56.206 11.820 56.872 12.269 58.934 12.685C58.934 12.685 60.897 13.070 60.897 13.070C64.090 13.710 66.152 15.088 66.152 17.843C66.152 20.822 63.491 23.000 59.300 23.000Z" fill="#F2EFE5" />
+                <path d="M74.874 22.712C71.748 22.712 69.652 21.270 69.652 17.554C69.652 17.554 69.652 9.898 69.652 9.898C69.652 9.898 67.423 9.898 67.423 9.898C66.259 9.898 65.561 9.322 65.561 8.329C65.561 7.336 66.259 6.791 67.423 6.791C67.423 6.791 69.652 6.791 69.652 6.791C69.652 6.791 69.652 3.011 69.652 3.011C69.652 1.570 70.384 0.769 71.681 0.769C72.978 0.769 73.710 1.570 73.710 3.011C73.710 3.011 73.710 6.791 73.710 6.791C73.710 6.791 76.238 6.791 76.238 6.791C77.402 6.791 78.101 7.336 78.101 8.329C78.101 9.322 77.402 9.898 76.238 9.898C76.238 9.898 73.710 9.898 73.710 9.898C73.710 9.898 73.710 17.202 73.710 17.202C73.710 18.579 74.542 19.572 75.639 19.508C75.639 19.508 75.806 19.508 75.806 19.508C76.937 19.508 77.469 20.117 77.469 21.046C77.469 21.719 77.103 22.231 76.305 22.519C75.906 22.648 75.440 22.712 74.874 22.712Z" fill="#F2EFE5" />
+                <path d="M83.544 23.000C80.716 23.000 77.955 21.206 77.955 18.131C77.955 14.607 80.783 13.390 84.276 12.942C84.276 12.942 86.604 12.653 86.604 12.653C87.935 12.493 88.400 12.013 88.400 11.244C88.400 10.155 87.469 9.194 85.739 9.194C84.309 9.194 83.244 9.738 82.712 10.891C82.346 11.692 81.648 12.301 80.683 12.301C79.120 12.301 78.155 10.731 79.253 9.097C80.450 7.304 82.712 6.279 85.506 6.279C90.463 6.279 92.458 8.841 92.458 13.230C92.458 13.230 92.458 20.758 92.458 20.758C92.458 22.135 91.760 22.872 90.562 22.872C89.332 22.872 88.666 22.135 88.666 21.142C88.666 20.822 88.733 20.533 88.866 20.277C88.001 21.815 86.338 23.000 83.544 23.000ZM82.080 17.971C82.080 19.348 83.211 20.117 84.641 20.117C86.804 20.117 88.533 18.579 88.533 16.369C88.533 16.369 88.533 14.671 88.533 14.671C88.167 14.992 87.602 15.152 86.604 15.344C86.604 15.344 85.273 15.600 85.273 15.600C83.377 15.953 82.080 16.561 82.080 17.971Z" fill="#F2EFE5" />
+                <path d="M96.761 22.872C95.464 22.872 94.732 22.071 94.732 20.630C94.732 20.630 94.732 8.585 94.732 8.585C94.732 7.143 95.464 6.343 96.728 6.343C97.992 6.343 98.723 7.175 98.723 8.393C98.723 8.681 98.690 8.905 98.657 9.033C99.555 7.464 101.085 6.279 103.646 6.279C107.239 6.279 109.368 8.713 109.368 12.557C109.368 12.557 109.368 20.630 109.368 20.630C109.368 22.071 108.636 22.872 107.339 22.872C106.041 22.872 105.310 22.071 105.310 20.630C105.310 20.630 105.310 13.134 105.310 13.134C105.310 10.827 104.145 9.386 102.249 9.386C100.254 9.386 98.790 11.084 98.790 13.262C98.790 13.262 98.790 20.630 98.790 20.630C98.790 22.071 98.058 22.872 96.761 22.872Z" fill="#F2EFE5" />
+                <path d="M118.773 22.712C115.647 22.712 113.551 21.270 113.551 17.554C113.551 17.554 113.551 9.898 113.551 9.898C113.551 9.898 111.322 9.898 111.322 9.898C110.158 9.898 109.460 9.322 109.460 8.329C109.460 7.336 110.158 6.791 111.322 6.791C111.322 6.791 113.551 6.791 113.551 6.791C113.551 6.791 113.551 3.011 113.551 3.011C113.551 1.570 114.283 0.769 115.580 0.769C116.877 0.769 117.609 1.570 117.609 3.011C117.609 3.011 117.609 6.791 117.609 6.791C117.609 6.791 120.137 6.791 120.137 6.791C121.301 6.791 122.000 7.336 122.000 8.329C122.000 9.322 121.301 9.898 120.137 9.898C120.137 9.898 117.609 9.898 117.609 9.898C117.609 9.898 117.609 17.202 117.609 17.202C117.609 18.579 118.441 19.572 119.538 19.508C119.538 19.508 119.705 19.508 119.705 19.508C120.836 19.508 121.368 20.117 121.368 21.046C121.368 21.719 121.002 22.231 120.204 22.519C119.805 22.648 119.339 22.712 118.773 22.712Z" fill="#F2EFE5" />
+              </svg>
+            </div></div>
+
+            <div class="s3-workspace">
+              <img class="doc" src="assets/019-COUNSELLOR/icon-file-check.svg" alt="" />
+              <span class="label">Workspace</span>
+              <span class="ping">!</span>
+              <span class="dot"></span>
+            </div>
+
+            <div class="s3-nav-side is-right">
+              <div class="avatar" style="color:#FFFFFF">S</div>
+            </div>
+          </div>
+
+          <div class="s3-left">
+            <div class="s3-head">
+              <img class="back" id="s3Back" src="assets/019-COUNSELLOR/icon-arrow-left.svg" alt="" />
+              <h1>Writing for {First Name}</h1>
+            </div>
+
+            <div class="s3-rule" style="top:67px"></div>
+
+            <div class="s3-q" style="top:83px; width:592px">
+              <div class="s3-q-label">1) What overall tone would you like the letter to carry? <span class="muted">(Select one)</span></div>
+            </div>
+
+            <div class="s3-style-card">
+              <div class="head">
+                <img src="assets/019-COUNSELLOR/icon-edit.svg" alt="" />
+                <span>Your Writing Style</span>
+              </div>
+              <div class="body">Generated letter drafts and suggestions will follow the style defined in your uploaded file. </div>
+              <div class="s3-filechip">
+                <span>fil...001.pdf, fil...002.pdf + 1 more</span>
+                <img src="assets/019-COUNSELLOR/icon-refresh.svg" alt="" />
+              </div>
+              <img class="check" src="assets/019-COUNSELLOR/icon-radio-selected.svg" alt="" />
+            </div>
+
+            <div class="s3-tone-options">
+              <div class="s3-tone-pill"><span class="radio"></span><span>&#128084; Formal &amp; Academic</span></div>
+              <div class="s3-tone-pill"><span class="radio"></span><span>&#9878;&#65039; Balanced &amp; Neutral</span></div>
+              <div class="s3-tone-pill"><span class="radio"></span><span>&#129505; Warm &amp; Personal</span></div>
+            </div>
+
+            <div class="s3-rule is-dashed" style="top:281px"></div>
+
+            <div class="s3-q" style="top:297px; width:288px">
+              <div class="s3-q-label">2) How long should this letter be?</div>
+              <div class="s3-field"><span class="value">~300</span><span class="unit">Word Count</span></div>
+            </div>
+
+            <div class="s3-q" style="left:328px; top:297px; width:288px">
+              <div class="s3-q-label">3) How strongly do you recommend them?</div>
+              <div class="s3-pills is-halves">
+                <div class="s3-pill is-selected">&#128077; Supportive</div>
+                <div class="s3-pill">&#128165; Enthusiastic</div>
+              </div>
+            </div>
+
+            <div class="s3-rule is-dashed" style="top:381px"></div>
+
+            <div class="s3-q" style="top:399px; width:592px">
+              <div class="s3-q-label">4) What areas should we emphasize most?</div>
+              <div class="s3-pills">
+                <div class="s3-pill">Academics</div>
+                <div class="s3-pill">Leadership</div>
+                <div class="s3-pill">Community Service</div>
+                <div class="s3-pill is-selected">Personal Values</div>
+              </div>
+            </div>
+
+            <div class="s3-rule is-dashed" style="top:483px"></div>
+
+            <div class="s3-q" style="top:499px; width:288px">
+              <div class="s3-q-label">5) Add any must-have phrases or keywords.</div>
+              <div class="s3-token-field">
+                <span class="ph">leadership, collaboration, initiative, enthusiasm</span>
+                <span class="fade"></span>
+                <span class="affordance">+</span>
+              </div>
+            </div>
+
+            <div class="s3-q" style="left:328px; top:499px; width:288px">
+              <div class="s3-q-label">6) Add any phrases or words to avoid.</div>
+              <div class="s3-token-field">
+                <span class="fade"></span>
+                <span class="affordance is-warn">!</span>
+              </div>
+            </div>
+
+            <span class="s3-scratch">Start from Scratch</span>
+            <button class="s3-generate" id="s3Next" type="button">Generate Draft</button>
+          </div>
+
+          <div class="s3-right">
+            <div class="s3-draft-card">
+              <div class="s3-draft-placeholder">Your first AI generated draft will appear here&hellip;</div>
+              <div class="s3-draft-fade"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================================
+             SCREEN 4 — "Alex Johnson, Recommendation letter" finished letter
+             ============================================================ -->
+        <div class="screen" id="s4" hidden>
+          <div class="s4-nav">
+            <div class="s4-nav-left" id="s4Home">
+              <svg class="flower-mark" viewBox="0 0 24 22.67" xmlns="http://www.w3.org/2000/svg">
+                <g transform="matrix(1 0 0 1 0 0.665)">
+                  <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" />
+                  <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" />
+                  <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" />
+                  <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" />
+                  <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" />
+                  <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" />
+                </g>
+              </svg>
+              <div class="s4-house">
+                <svg viewBox="0 0 18 18.73" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M18 8.298 18 15.533C18 16.653 18 17.213 17.782 17.641 17.59 18.017 17.284 18.323 16.908 18.515 16.48 18.733 15.92 18.733 14.8 18.733L3.2 18.733C2.08 18.733 1.52 18.733 1.092 18.515 0.716 18.323 0.41 18.017 0.218 17.641 0 17.213 0 16.653 0 15.533L0 8.298C0 7.724 0 7.437 0.074 7.172 0.14 6.938 0.247 6.718 0.392 6.522 0.555 6.301 0.782 6.125 1.235 5.772L8.018 0.497C8.369 0.224 8.545 0.087 8.739 0.035 8.91 -0.012 9.09 -0.012 9.261 0.035 9.455 0.087 9.631 0.224 9.982 0.497L16.765 5.772C17.218 6.125 17.445 6.301 17.608 6.522 17.753 6.718 17.86 6.938 17.926 7.172 18 7.437 18 7.724 18 8.298ZM12.874 11.733C12.43 13.458 10.864 14.733 9 14.733 7.136 14.733 5.57 13.458 5.126 11.733" />
+                </svg>
+              </div>
+              <div class="s4-sep"></div>
+              <div class="s4-title">Alex Johnson, Recommendation letter</div>
+            </div>
+            <div class="s4-nav-right">
+              <button class="s4-rewrite" type="button">
+                <svg viewBox="0 0 15 15" fill="#FFFFFF" stroke="#F2EFE5" stroke-width="0.6" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M7.5 0C7.94 3.9 8.6 6.4 15 7.5 8.6 8.6 7.94 11.1 7.5 15 7.06 11.1 6.4 8.6 0 7.5 6.4 6.4 7.06 3.9 7.5 0Z" />
+                </svg>
+                <span>Re-write with context</span>
+              </button>
+              <button class="s4-status" type="button">
+                <span>In Progress</span>
+                <svg viewBox="0 0 10 5" fill="none" stroke="#F2EFE5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M1 1 5 4 9 1" /></svg>
+              </button>
+              <button class="s4-download" type="button">
+                <svg viewBox="0 0 13.5 13.5" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M13.5 13.5 0 13.5M11.25 6 6.75 10.5 2.25 6M6.75 0 6.75 10.5" /></svg>
+                <span>Download</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ---- left: student facts ---- -->
+          <div class="s4-left">
+            <div class="s4-student-name">Alex Johnson</div>
+            <div class="s4-student-school">Greenwood High School</div>
+            <div class="s4-left-rule"></div>
+
+            <div class="s4-fact" style="top: 76px">
+              <div class="s4-fact-head">
+                <span class="title">Academic Achievements1/3</span>
+                <svg viewBox="0 0 9 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0.5 0.5 4.5 4 8.5 0.5" /></svg>
+              </div>
+              <div class="s4-fact-body">Consistently maintained a high GPA, excelling in a rigorous academic schedule.
+
+Integrated sustainability into both academics and organizing the school's Zero-Waste Week.
+
+Applied critical thinking to solve real-world environmental challenges.</div>
+            </div>
+
+            <div class="s4-fact" style="top: 279px">
+              <div class="s4-fact-head">
+                <span class="title">Extracurricular Activities2/3</span>
+                <svg viewBox="0 0 9 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0.5 0.5 4.5 4 8.5 0.5" /></svg>
+              </div>
+              <div class="s4-fact-body">Forward on the Greenwood High soccer team, demonstrating leadership, strategic thinking, and teamwork.
+
+Actively involved in organizing and leading various school projects related to environmental and community impact.</div>
+            </div>
+
+            <div class="s4-fact" style="top: 467px">
+              <div class="s4-fact-head">
+                <span class="title">Personal Achievements3/3</span>
+                <svg viewBox="0 0 9 4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M0.5 0.5 4.5 4 8.5 0.5" /></svg>
+              </div>
+              <div class="s4-fact-body">Alex Johnson comes from a supportive, community-oriented background at Greenwood High School, where environmental awareness and academic excellence are prioritized. Raised in an area with a strong emphasis on sustainability.
+
+Forward on the Greenwood High soccer team, demonstrating leadership, strategic thinking, and teamwork.
+
+Actively involved in organizing and leading various school projects related to environmental and community impact.</div>
+            </div>
+
+            <div class="s4-left-bottom">
+              <button class="s4-add-info" type="button">
+                <svg viewBox="0 0 10.5 10.5" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M5.25 0 5.25 10.5M0 5.25 10.5 5.25" /></svg>
+                <span>Add additional info</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ---- center: letter body ---- -->
+          <div class="s4-center">
+            <div class="s4-card">
+              <svg class="s4-highlight" viewBox="0 0 529 63" width="529" height="63" xmlns="http://www.w3.org/2000/svg">
+                <path d="M297 21 297 0 529 0 529 63 0 63 0 21 297 21Z" fill="rgba(34,115,34,0.10)" />
+              </svg>
+
+              <div class="s4-letter">Dear Members of the Admissions Committee,<br />It is my privilege to recommend Alex Johnson for admission to Amherst College. As Alex&rsquo;s guidance counselor at Greenwood High School, I have had the pleasure of witnessing their extraordinary commitment to their passions, including climate activism, athletics, and academic achievement. Their dedication to making a difference and excelling across various domains makes them a remarkable candidate for your liberal arts program.</div>
+
+              <div class="s4-toolbar">
+                <div class="s4-toolbar-item">
+                  <svg viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 1H16M0 4.33H13M0 7.67H10M0 11H7" /></svg>
+                  <span>Lengthen</span>
+                </div>
+                <div class="s4-toolbar-divider"></div>
+                <div class="s4-toolbar-item">
+                  <svg viewBox="0 0 16 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 1H16M0 7H10" /></svg>
+                  <span>Shorten</span>
+                </div>
+                <div class="s4-toolbar-divider"></div>
+                <div class="s4-toolbar-item">
+                  <img src="assets/019-COUNSELLOR/icon-refresh.svg" alt="" style="width: 18px; height: 18px" />
+                  <span>Reword</span>
+                </div>
+                <div class="s4-toolbar-divider"></div>
+                <div class="s4-toolbar-item is-accent">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M2 2 6 6M2 2V5M2 2H5M14 2 10 6M14 2V5M14 2H11M2 14 6 10M2 14V11M2 14H5M14 14 10 10M14 14V11M14 14H11" /></svg>
+                  <span>Merge</span>
+                </div>
+                <div class="s4-toolbar-divider"></div>
+                <div class="s4-toolbar-item is-accent">
+                  <svg viewBox="0 0 15 15" fill="#F23D97" stroke="#F23D97" stroke-width="0.6" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M7.5 0C7.94 3.9 8.6 6.4 15 7.5 8.6 8.6 7.94 11.1 7.5 15 7.06 11.1 6.4 8.6 0 7.5 6.4 6.4 7.06 3.9 7.5 0Z" /></svg>
+                  <span>Improve writing</span>
+                </div>
+              </div>
+
+              <div class="s4-match">
+                <svg viewBox="0 0 13.33 9.33" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                  <circle cx="4.5" cy="3" r="2" /><path d="M1 9C1 6.5 2.5 5.3 4.5 5.3S8 6.5 8 9" />
+                  <circle cx="9.5" cy="3.5" r="1.5" /><path d="M7.5 9C7.5 7 8.7 6 9.5 6S12.33 7 12.33 9" />
+                </svg>
+                <span>34%</span>
+              </div>
+              <div class="s4-wordcount">
+                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M1 1V11M11 1V11" stroke-width="1" /><path d="M6 3 4 9M6 3 8 9M4.8 7H7.2" stroke-width="0.9" /></svg>
+                <span>342 Words</span>
+              </div>
+
+              <div class="s4-format-bar">
+                <span class="fmt-btn" style="font-weight: 700">B</span>
+                <div class="s4-format-divider"></div>
+                <span class="fmt-btn" style="text-decoration: underline">U</span>
+                <div class="s4-format-divider"></div>
+                <span class="fmt-btn" style="text-decoration: line-through">S</span>
+                <div class="s4-format-divider"></div>
+                <svg class="fmt-btn" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M4 3H14M4 7H14M4 11H14M1 3H1.01M1 7H1.01M1 11H1.01" /></svg>
+                <div class="s4-format-divider"></div>
+                <svg class="fmt-btn" viewBox="0 0 14 14" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="1.3" /><circle cx="7" cy="3" r="1.3" /><circle cx="11" cy="3" r="1.3" /><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /><circle cx="3" cy="11" r="1.3" /><circle cx="7" cy="11" r="1.3" /><circle cx="11" cy="11" r="1.3" /></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- ---- right: editor / suggestions panel ---- -->
+          <div class="s4-right">
+            <div class="s4-editor-card">
+              <div class="s4-editor-head">
+                <img src="assets/019-COUNSELLOR/icon-edit.svg" alt="" />
+                <span>Editor</span>
+              </div>
+              <div class="s4-suggestion">
+                <div class="s4-suggestion-head">
+                  <svg viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M0 1H16M0 4.33H13M0 7.67H10M0 11H7" /></svg>
+                  <span>Lengthen</span>
+                </div>
+                <div class="s4-suggestion-body">Alex&rsquo;s resilience and creativity were evident during the planning and execution of our school&rsquo;s first Zero-Waste Week. Facing logistical challenges, they adapted their approach and enlisted support from both peers and faculty, ensuring that all details were addressed and deadlines were met. This persistence led to a successful, sustainable initiative.</div>
+                <span class="s4-suggestion-dismiss">Dismiss</span>
+              </div>
+            </div>
+
+            <div class="s4-tabs">
+              <div class="s4-tab">
+                <svg viewBox="0 0 18 18" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M2 4 6.5 2 11.5 4 16 2V14L11.5 16 6.5 14 2 16Z M6.5 2V14M11.5 4V16" /></svg>
+              </div>
+              <div class="s4-tab">
+                <svg viewBox="0 0 15 15" fill="#F23D97" stroke="#F23D97" stroke-width="0.6" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M7.5 0C7.94 3.9 8.6 6.4 15 7.5 8.6 8.6 7.94 11.1 7.5 15 7.06 11.1 6.4 8.6 0 7.5 6.4 6.4 7.06 3.9 7.5 0Z" /></svg>
+              </div>
+              <div class="s4-tab is-active">
+                <img src="assets/019-COUNSELLOR/icon-edit.svg" alt="" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ======================================================================
+         Four screens, one linear flow: start -> edit bragsheet -> configure
+         the AI draft -> the finished letter. Every `.screen` is already an
+         absolutely-positioned 1280x768 panel (inset:0), so unlike 017's
+         card states there's no height morph or position juggling needed —
+         the crossfade below just toggles opacity/scale on two panels that
+         already occupy the same box.
+         ====================================================================== */
+      const SCREENS = ['s1', 's2', 's3', 's4'];
+      const screens = SCREENS.map((id) => document.getElementById(id));
+      let current = 0;
+      let busy = false;
+
+      function snap(i) {
+        screens.forEach((el, idx) => {
+          el.hidden = idx !== i;
+          gsap.set(el, { clearProps: 'opacity,scale' });
+        });
+        current = i;
+      }
+
+      /* Same fade-through reasoning as 017: the outgoing screen fades/scales
+         down first, the incoming one fades/scales up with a short overlap
+         at the tail rather than a hard cut or a full-duration cross-dissolve. */
+      function goTo(next) {
+        if (busy || next === current || !screens[next]) return gsap.timeline();
+        busy = true;
+
+        const fromEl = screens[current];
+        const toEl = screens[next];
+
+        gsap.set(toEl, { opacity: 0, scale: 0.98 });
+        toEl.hidden = false;
+        current = next;
+
+        const tl = gsap.timeline({
+          onComplete: () => {
+            fromEl.hidden = true;
+            gsap.set(fromEl, { clearProps: 'opacity,scale' });
+            gsap.set(toEl, { clearProps: 'opacity,scale' });
+            busy = false;
+          },
+        });
+        tl.to(fromEl, { opacity: 0, scale: 0.98, duration: 0.22, ease: 'power1.in' }, 0);
+        tl.to(toEl, { opacity: 1, scale: 1, duration: 0.34, ease: 'power2.out' }, 0.12);
+        return tl;
+      }
+
+      // Every card on s1 leads into the same next step — reviewing the
+      // bragsheet — regardless of which starting path a counsellor picks.
+      document.getElementById('s1Btn1').addEventListener('click', () => goTo(1));
+      document.getElementById('s1Btn2').addEventListener('click', () => goTo(1));
+      document.getElementById('s1Btn3').addEventListener('click', () => goTo(1));
+      document.getElementById('s2Back').addEventListener('click', () => goTo(0));
+      document.getElementById('s2Next').addEventListener('click', () => goTo(2));
+      document.getElementById('s3Back').addEventListener('click', () => goTo(1));
+      document.getElementById('s3Next').addEventListener('click', () => goTo(3));
+      document.getElementById('s4Home').addEventListener('click', () => goTo(0));
+
+      // s4's collapsible fact sections are independent of the screen flow.
+      document.querySelectorAll('.s4-fact-head').forEach((head) => {
+        head.addEventListener('click', () => head.closest('.s4-fact').classList.toggle('is-collapsed'));
+      });
+
+      function reset() {
+        gsap.killTweensOf(screens);
+        busy = false;
+        snap(0);
+      }
+
+      // Same convention as 017's __demoCardStates — individual beats exposed
+      // for a hand-written storyboard, plus a play() that chains the whole
+      // flow on GSAP's own clock for the offline recorder.
+      window.__demoCounsellorFlow = {
+        reset,
+        goTo,
+        play() {
+          reset();
+          const tl = gsap.timeline();
+          const initialDelay = 0.6;
+          const holdBetween = 2;
+          const sequence = [1, 2, 3, 0];
+          sequence.forEach((next, i) => {
+            tl.call(() => goTo(next), null, initialDelay + i * holdBetween);
+          });
+          tl.to({}, { duration: 0.9 }, initialDelay + sequence.length * holdBetween);
+          return tl;
+        },
+      };
+
+      window.__recordSettle = function () {
+        window.__demoCounsellorFlow.play();
+      };
+
+      reset();
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder the storyboard
+        // drives the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.4, () => window.__demoCounsellorFlow.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

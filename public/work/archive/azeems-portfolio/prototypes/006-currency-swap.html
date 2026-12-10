@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Currency Swap — Sheet Reveal</title>
+    <meta name="description" content="A collapsed currency tile sits at dead center; tapping it lifts the tile and unfurls a selector sheet from the middle of the screen with heavy GSAP easing. Pick a currency and it swaps into the tile." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { font-synthesis: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* The whole assembly. Sized to its content and centered by the stage harness.
+         Because the stage centers this on the grid, growing the sheet's height
+         re-centers the group every frame — so the tile rises and the sheet sinks
+         symmetrically out of the middle of the screen. */
+      .swap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        font-family: "ABC Diatype", "ABCDiatype-Medium", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        color: #2B0153;
+        user-select: none;
+      }
+
+      /* ---- Collapsed tile (the button) ---- */
+      .tile {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: #fff;
+        border: none;
+        border-radius: 9999px;
+        padding: 32px 36px;
+        cursor: pointer;
+        overflow: clip;
+        font-family: inherit; /* a <button> won't inherit type/color on its own */
+        color: inherit;
+        -webkit-tap-highlight-color: transparent;
+        will-change: transform;
+      }
+      .tile:focus { outline: none; }
+      .tile-id { display: flex; align-items: center; gap: 24px; }
+      .tile-code {
+        font-size: 64px; font-weight: 500;
+        letter-spacing: -0.01em; line-height: 1;
+      }
+      .chev {
+        flex-shrink: 0;
+        transform-origin: 50% 50%;
+        rotate: 0deg; /* collapsed: chevron points down */
+      }
+
+      /* Flags share one ring + size everywhere. */
+      .flag { flex-shrink: 0; }
+
+      /* ---- The selector sheet ---- */
+      /* The wrapper is never clipped — it only animates its *height* (from 0) to
+         reserve layout space, which lifts the tile and re-centers the group. The
+         card reveals itself with a scale + blur transform, so it keeps its full
+         border-radius on every corner the whole way through. */
+      .sheet-wrap { overflow: visible; height: 0; margin-top: 0; }
+      .sheet {
+        width: 576px;
+        background: #fff;
+        border-radius: 38px;
+        padding: 32px 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 32px;
+        transform-origin: top center; /* blooms downward from under the tile */
+        filter: blur(0px);
+        pointer-events: none; /* enabled only while open (see toggle) */
+        will-change: transform, filter, opacity;
+      }
+      .row {
+        width: 576px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 32px;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        font-family: inherit;
+        color: inherit;
+        -webkit-tap-highlight-color: transparent;
+        will-change: transform;
+      }
+      .row:focus { outline: none; }
+      .row-code { font-size: 64px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; }
+      .div { flex-shrink: 0; height: 2px; width: 504px; background: #2C015354; transform-origin: 50% 50%; }
+    </style>
+  </head>
+  <body>
+    <div class="swap">
+      <!-- Collapsed tile -->
+      <button class="tile" id="tile" aria-label="Choose currency">
+        <span class="tile-id">
+          <span class="flag" id="tileFlag"></span>
+          <span class="tile-code" id="tileCode">USD</span>
+        </span>
+        <svg class="chev" id="chev" width="72" height="72" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+          <path d="M54 27L36 45L18 27" fill="none" stroke="#00000054" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <!-- Sheet (rows + dividers injected by JS) -->
+      <div class="sheet-wrap" id="sheetWrap">
+        <div class="sheet" id="sheet"></div>
+      </div>
+    </div>
+
+    <script>
+      // ---- Flag artwork (each is the inner markup of a 75×75 svg) ----
+      const RING = '<rect x="0.75" y="0.75" width="73.5" height="73.5" rx="36.75" fill="none" stroke="#0000001A" stroke-width="1.5" />';
+      const FLAGS = {
+        USD: RING + '<path d="M72.263 46.891C73.07 43.897 73.5 40.749 73.5 37.5L72.263 28.109C71.36 24.76 69.987 21.604 68.218 18.717L59.913 9.326C53.767 4.43 45.983 1.504 37.516 1.5H37.484C29.017 1.504 21.233 4.43 15.087 9.326L6.782 18.717C5.013 21.604 3.64 24.76 2.737 28.109L1.5 37.5L1.5 37.516C1.501 40.759 1.932 43.902 2.737 46.891L6.782 56.283C8.986 59.878 11.803 63.057 15.087 65.674L37.5 73.5L59.913 65.674C63.197 63.057 66.014 59.878 68.218 56.283L72.263 46.891Z" fill="#EEEEEE" /><path d="M72.263 28.109C73.07 31.103 73.5 34.251 73.5 37.5H1.5C1.5 34.251 1.93 31.103 2.737 28.109H72.263Z" fill="#D80027" /><path d="M59.913 9.326C63.197 11.943 66.014 15.122 68.218 18.718H6.782C8.986 15.122 11.803 11.943 15.087 9.326H59.913Z" fill="#D80027" /><path d="M68.218 56.283C69.987 53.396 71.36 50.24 72.263 46.891H2.737C3.64 50.24 5.013 53.396 6.782 56.283H68.218Z" fill="#D80027" /><path d="M59.913 65.674H15.087C21.23 70.567 29.008 73.493 37.469 73.5H37.531C45.992 73.493 53.77 70.567 59.913 65.674Z" fill="#D80027" /><path d="M1.5 36.035C2.268 16.832 18.079 1.5 37.471 1.5C37.48 1.5 37.49 1.5 37.5 1.5V37.5H1.5V36.035Z" fill="#0052B4" /><path d="M9.013 29.531H12.937L9.762 31.838L10.975 35.569L7.801 33.263L4.626 35.569L5.839 31.838L2.665 29.531H6.588L7.801 25.801L9.013 29.531ZM20.713 29.531H24.636L21.462 31.838L22.675 35.569L19.5 33.263L16.326 35.569L17.539 31.838L14.364 29.531H18.288L19.5 25.801L20.713 29.531ZM32.413 29.531H36.336L33.162 31.838L34.374 35.569L31.2 33.263L28.026 35.569L29.238 31.838L26.064 29.531H29.988L31.2 25.801L32.413 29.531ZM9.013 17.832H12.937L9.762 20.138L10.975 23.869L7.801 21.563L4.626 23.869L5.657 20.694C6.489 19.122 7.434 17.619 8.48 16.195L9.013 17.832ZM20.713 17.832H24.636L21.462 20.138L22.675 23.869L19.5 21.563L16.326 23.869L17.539 20.138L14.364 17.832H18.288L19.5 14.101L20.713 17.832ZM32.413 17.832H36.336L33.162 20.138L34.374 23.869L31.2 21.563L28.026 23.869L29.238 20.138L26.064 17.832H29.988L31.2 14.101L32.413 17.832ZM20.713 6.132H24.636L21.462 8.438L22.675 12.169L19.5 9.863L16.326 12.169L17.539 8.438L16.901 7.974C18.078 7.152 19.305 6.398 20.578 5.719L20.713 6.132ZM32.413 6.132H36.336L33.162 8.438L34.374 12.169L31.2 9.863L28.026 12.169L29.238 8.438L26.064 6.132H29.988L31.2 2.4L32.413 6.132Z" fill="#EEEEEE" />',
+        EUR: RING + '<circle cx="37.5" cy="37.5" r="36" fill="#0052B4" /><path d="M54.47 12.529L56.266 18.057H62.079L57.377 21.473L59.172 27.001L54.47 23.585L49.768 27.001L51.564 21.473L46.862 18.057H52.674L54.47 12.529Z" fill="#FFC635" /><path d="M61.5 29.5L63.296 35.028H69.108L64.406 38.444L66.202 43.972L61.5 40.556L56.797 43.972L58.593 38.444L53.891 35.028H59.703L61.5 29.5Z" fill="#FFC635" /><path d="M54.47 46.471L56.266 51.998H62.079L57.377 55.415L59.172 60.943L54.47 57.526L49.768 60.943L51.564 55.415L46.862 51.998H52.674L54.47 46.471Z" fill="#FFC635" /><path d="M37.5 53.5L39.296 59.028H45.108L40.406 62.444L42.202 67.972L37.5 64.556L32.798 67.972L34.594 62.444L29.892 59.028H35.704L37.5 53.5Z" fill="#FFC635" /><path d="M20.53 46.471L22.326 51.998H28.138L23.436 55.415L25.232 60.943L20.53 57.526L15.828 60.943L17.623 55.415L12.921 51.998H18.734L20.53 46.471Z" fill="#FFC635" /><path d="M13.5 29.5L15.296 35.028H21.109L16.407 38.444L18.203 43.972L13.5 40.556L8.798 43.972L10.594 38.444L5.892 35.028H11.704L13.5 29.5Z" fill="#FFC635" /><path d="M20.53 12.529L22.326 18.057H28.138L23.436 21.473L25.232 27.001L20.53 23.585L15.828 27.001L17.623 21.473L12.921 18.057H18.734L20.53 12.529Z" fill="#FFC635" /><path d="M37.5 5.5L39.296 11.028H45.108L40.406 14.444L42.202 19.972L37.5 16.556L32.798 19.972L34.594 14.444L29.892 11.028H35.704L37.5 5.5Z" fill="#FFC635" />',
+        GBP: RING + '<circle cx="37.5" cy="37.5" r="36" fill="#0052B4" /><path d="M66.108 15.643L44.25 37.5L66.108 59.358C64.166 61.895 61.895 64.166 59.358 66.108L37.5 44.25L15.643 66.108C13.105 64.166 10.834 61.895 8.893 59.358L30.75 37.5L8.893 15.643C10.834 13.105 13.105 10.834 15.643 8.893L37.5 30.75L59.358 8.893C61.895 10.834 64.166 13.105 66.108 15.643Z" fill="#EEEEEE" /><path d="M42 1.778C43.532 1.969 45.034 2.256 46.5 2.633L46.5 28.499L72.366 28.499C72.743 29.965 73.031 31.467 73.222 32.999L69 37.499L73.222 41.999C73.031 43.531 72.743 45.033 72.366 46.499L46.5 46.499L46.5 72.365C45.034 72.742 43.532 73.03 42 73.221L37.5 68.999L33 73.221C31.468 73.03 29.966 72.742 28.5 72.365L28.5 46.499L2.634 46.499C2.257 45.033 1.97 43.531 1.779 41.999L6 37.499L1.779 32.999C1.97 31.467 2.257 29.965 2.634 28.499L28.5 28.499L28.5 2.633C29.966 2.256 31.468 1.969 33 1.778L37.5 5.999L42 1.778Z" fill="#EEEEEE" /><path d="M42 1.779C40.549 1.598 39.071 1.503 37.571 1.5L37.429 1.5C35.929 1.503 34.451 1.598 33 1.779L33 33L1.779 33C1.595 34.474 1.5 35.976 1.5 37.5C1.5 39.024 1.595 40.526 1.779 42L33 42L33 73.222C34.474 73.405 35.976 73.5 37.5 73.5C39.024 73.5 40.526 73.405 42 73.222L42 42L73.222 42C73.405 40.526 73.5 39.024 73.5 37.5C73.5 35.976 73.405 34.474 73.222 33L42 33L42 1.779Z" fill="#D80027" /><path d="M28.5 51L14.394 65.105C13.58 64.422 12.794 63.706 12.043 62.955L28.5 46.5V51ZM65.104 60.605C64.421 61.419 63.706 62.205 62.956 62.956L46.499 46.5H50.999L65.104 60.605ZM28.5 28.5H24L9.894 14.395C10.576 13.58 11.294 12.796 12.044 12.045L28.5 28.5ZM60.604 9.895C61.419 10.577 62.204 11.293 62.955 12.044L46.499 28.5V24L60.604 9.895Z" fill="#D80027" />',
+        AED: RING + '<path d="M69.308 54.375C71.984 49.342 73.5 43.598 73.5 37.5C73.5 31.402 71.984 25.658 69.308 20.625H5.692C3.016 25.658 1.5 31.402 1.5 37.5C1.5 43.598 3.016 49.342 5.692 54.375H69.308Z" fill="#EEEEEE" /><path d="M71.317 49.875C66.27 63.661 53.034 73.5 37.5 73.5C21.966 73.5 8.73 63.661 3.683 49.875H71.317Z" fill="#6DA544" /><path d="M71.317 25.125H3.683C8.73 11.339 21.966 1.5 37.5 1.5C53.034 1.5 66.27 11.339 71.317 25.125Z" fill="#333333" /><path d="M1.5 36.035C1.875 26.669 5.828 18.224 12.03 12.029L37.5 37.5L12.03 62.97C5.828 56.776 1.875 48.33 1.5 38.964V36.035Z" fill="#D80027" />',
+        PKR: RING + '<circle cx="37.5" cy="37.5" r="36" fill="#496E2D" /><path d="M19.5 68.683C8.74 62.458 1.5 50.826 1.5 37.501C1.5 24.176 8.74 12.543 19.5 6.318V68.683Z" fill="#EEEEEE" /><path d="M54.066 43.453C49.511 46.744 43.152 45.72 39.861 41.166C36.57 36.611 37.594 30.251 42.149 26.961C43.569 25.935 45.164 25.328 46.788 25.117C43.665 24.65 40.364 25.354 37.602 27.349C31.997 31.4 30.736 39.227 34.786 44.833C38.836 50.438 46.664 51.699 52.269 47.648C55.031 45.653 56.736 42.74 57.272 39.628C56.563 41.103 55.486 42.427 54.066 43.453Z" fill="#EEEEEE" /><path d="M53.871 24.979L56.436 27.743L59.859 26.158L58.022 29.452L60.587 32.217L56.886 31.488L55.05 34.782L54.599 31.038L50.899 30.308L54.321 28.723L53.871 24.979Z" fill="#EEEEEE" />',
+      };
+      const flagSvg = (code) =>
+        `<svg width="75" height="75" viewBox="0 0 75 75" xmlns="http://www.w3.org/2000/svg">${FLAGS[code]}</svg>`;
+
+      // ---- State ----
+      // `selected` rides in the tile; `list` fills the sheet. Picking a row swaps it
+      // with the selected currency, so all five stay unique.
+      let selected = 'USD';
+      let list = ['EUR', 'GBP', 'AED', 'PKR'];
+
+      const tile = document.getElementById('tile');
+      const tileFlag = document.getElementById('tileFlag');
+      const tileCode = document.getElementById('tileCode');
+      const chev = document.getElementById('chev');
+      const sheetWrap = document.getElementById('sheetWrap');
+      const sheet = document.getElementById('sheet');
+
+      tileFlag.innerHTML = flagSvg(selected);
+
+      // ---- Build the sheet rows from `list` (rows + dividers between) ----
+      function buildSheet() {
+        sheet.innerHTML = '';
+        list.forEach((code, i) => {
+          if (i > 0) {
+            const d = document.createElement('div');
+            d.className = 'div';
+            sheet.appendChild(d);
+          }
+          const row = document.createElement('button');
+          row.className = 'row';
+          row.dataset.code = code;
+          row.innerHTML = `<span class="flag">${flagSvg(code)}</span><span class="row-code">${code}</span>`;
+          row.addEventListener('click', () => pick(code, row));
+          sheet.appendChild(row);
+        });
+      }
+      buildSheet();
+
+      // ---- Open / close ----
+      // Growing the sheet-wrap's layout height re-centers the whole group, so the
+      // tile lifts as the sheet blooms. Open and close are built as separate
+      // timelines so each gets its own easing — a reversed open would play expo.out
+      // backwards (slow lead-in, hard snap), which is exactly what we don't want.
+      let open = false;
+      let busy = false;
+
+      // Measure the sheet's natural height once (content is fixed), then hide it.
+      sheetWrap.style.height = 'auto';
+      const FULL_H = sheetWrap.offsetHeight;
+      sheetWrap.style.height = '0px';
+      gsap.set(sheet, { scale: 0, opacity: 0, filter: 'blur(22px)' }); // collapsed look
+
+      const GAP = 32; // gap between tile and sheet, opened from 0
+      let anim; // the currently running open/close timeline
+
+      function animateOpen() {
+        busy = true;
+        sheet.style.pointerEvents = 'auto'; // rows hit-testable while open (unclipped)
+        const rows = sheet.querySelectorAll('.row');
+        if (anim) anim.kill();
+        anim = gsap.timeline({ onComplete: () => { busy = false; } });
+        // Invisible spacer lifts the tile + sinks the sheet from center; deep expo decel.
+        anim.to(sheetWrap, { height: FULL_H, marginTop: GAP, duration: 0.85, ease: 'expo.out' }, 0)
+            .to(chev, { rotate: 180, duration: 0.7, ease: 'power4.inOut' }, 0)
+            // Sheet blooms up out of a heavy blur — corners stay whole (no clipping).
+            .fromTo(sheet,
+              { scale: 0, filter: 'blur(22px)', opacity: 0 },
+              { scale: 1, filter: 'blur(0px)', opacity: 1, duration: 0.8, ease: 'expo.out' }, 0.05)
+            // Rows settle in with a gentle staggered rise once the sheet is mostly open.
+            .from(rows, { y: 22, opacity: 0, duration: 0.5, ease: 'power3.out', stagger: 0.06 }, 0.3);
+      }
+
+      function animateClose(onDone) {
+        busy = true;
+        sheet.style.pointerEvents = 'none';
+        if (anim) anim.kill();
+        // Closes promptly and eases shut symmetrically — no slow lead-in, no snap.
+        anim = gsap.timeline({ onComplete: () => { busy = false; if (onDone) onDone(); } });
+        anim.to(sheet, { scale: 0, filter: 'blur(22px)', opacity: 0, duration: 0.55, ease: 'power3.inOut' }, 0)
+            .to(sheetWrap, { height: 0, marginTop: 0, duration: 0.6, ease: 'power3.inOut' }, 0)
+            .to(chev, { rotate: 0, duration: 0.55, ease: 'power3.inOut' }, 0);
+      }
+
+      // The tile's flag + code fade out then back in — only when the currency
+      // actually changes (a pick), never on a plain open/close. `swapTo` runs the
+      // content change at the opacity trough.
+      function pulseTile(swapTo) {
+        return gsap.timeline()
+          .to([tileFlag, tileCode], {
+            opacity: 0, duration: 0.2, ease: 'power2.inOut',
+            onComplete: swapTo || null,
+          })
+          .to([tileFlag, tileCode], { opacity: 1, duration: 0.34, ease: 'power2.out' });
+      }
+
+      function toggle() {
+        if (busy) return;
+        open = !open;
+        // Press feedback on the tile.
+        gsap.fromTo(tile, { scale: 1 }, { scale: 0.97, duration: 0.12, yoyo: true, repeat: 1, ease: 'power2.out' });
+        if (open) animateOpen(); else animateClose();
+      }
+      tile.addEventListener('click', toggle);
+
+      // ---- Pick a currency: swap it into the tile, then close ----
+      // The tile's flag + code cross-dissolve: the outgoing currency fades out, the
+      // incoming one fades in.
+      function pick(code, rowEl) {
+        if (busy) return;
+
+        // Quick press on the chosen row so the tap registers before the close.
+        gsap.fromTo(rowEl, { scale: 1 }, { scale: 0.96, duration: 0.1, yoyo: true, repeat: 1, ease: 'power2.out' });
+
+        // Perform the swap in state.
+        const idx = list.indexOf(code);
+        list[idx] = selected;
+        selected = code;
+
+        // Fade the exiting flag + code out, swap the content at the trough, then
+        // fade the entering flag + code in.
+        pulseTile(() => {
+          tileFlag.innerHTML = flagSvg(selected);
+          tileCode.textContent = selected;
+        });
+
+        // Close the sheet, then rebuild the rows for the new set once it's shut.
+        open = false;
+        animateClose(() => buildSheet());
+      }
+
+      // ---- Intro: settle the tile in ----
+      window.addEventListener('load', () => {
+        gsap.from('.swap', { y: 24, opacity: 0, duration: 0.8, ease: 'power3.out' });
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

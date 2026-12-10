@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chance Me Slider / Kollegio</title>
+    <meta name="description" content="Just the Chance Me graph and its slider, floating alone on an empty canvas — same isolation move as 013's algorithm sheet, with the header, tabs and info cards all dropped. Dragging the &quot;Simulated GPA&quot; slider moves a dot along the school's real admit-probability curve, so the percentage and the subtitle update from the exact same number the dot is sitting on. Runs itself once as an idle demo — up to a 4.0, down to a 2.0 — so the relationship reads at a glance." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         STACK — the graph and slider, isolated from the rest of the screen
+         (header, tabs, info cards and the Ask Reka bar all dropped) and
+         floating alone on an empty canvas — same move as 013's own algorithm
+         sheet: a plain flex column with nothing behind it, centered by the
+         stage harness rather than pinned inside a phone frame. Width matches
+         the cards' own content width inside the original 393pt device (393
+         minus 16px padding each side).
+         ========================================================================= */
+      .stack {
+        width: 361px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .stack svg { display: block; overflow: visible; }
+
+      /* =========================================================================
+         GRAPH CARD — the mechanism. Everything here reads off one function,
+         chanceFromGPA(), so the dot is never an animation riding alongside the
+         curve, it is a point sampled from the exact same curve.
+         ========================================================================= */
+      .cm-card { background: #FFFFFF; border: 1px solid #1326194D; border-radius: 8px; }
+      .cm-graph { padding: 12px; display: flex; flex-direction: column; }
+      .cm-graph-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid #1326194D; }
+      .cm-graph-title { font-size: 20px; font-weight: 700; line-height: 100%; color: #132619; }
+      .cm-metric-pill { display: flex; align-items: center; gap: 4px; color: #227322; font-size: 24px; font-weight: 700; line-height: 100%; cursor: pointer; }
+      .cm-graph-sub { margin-top: 12px; font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; }
+
+      .cm-stat-row { margin-top: 16px; display: flex; align-items: flex-start; gap: 36px; }
+      .cm-stat .lbl { font-size: 12px; font-weight: 700; line-height: 120%; }
+      .cm-stat .val { display: block; margin-top: 2px; font-size: 40px; font-weight: 700; line-height: 95%; letter-spacing: -0.02em; }
+      .cm-stat.is-you .lbl { color: #132619; }
+      .cm-stat.is-you .val { color: #132619; }
+      .cm-stat.is-median .lbl, .cm-stat.is-median .val { color: #1326194D; }
+      .cm-stat.is-chance .lbl, .cm-stat.is-chance .val { color: #E54D00; transition: color 0.25s ease; }
+
+      .cm-chart-wrap { position: relative; margin-top: 20px; width: 100%; height: 150px; }
+      .cm-chart-toplabels { position: absolute; left: 0; top: 0; width: 100%; height: 14px; }
+      .cm-chart-toplabels span {
+        position: absolute; top: 0; transform: translateX(-50%);
+        font-size: 9px; font-weight: 700; letter-spacing: 0.02em; line-height: 140%;
+        text-transform: uppercase; color: #1326194D; white-space: nowrap;
+      }
+      .cm-chart-svg { position: absolute; left: 0; top: 18px; width: 100%; height: 110px; overflow: visible; }
+      .cm-chart-bottomlabels { position: absolute; left: 0; top: 134px; width: 100%; height: 14px; }
+      .cm-chart-bottomlabels span {
+        position: absolute; top: 0; transform: translateX(-50%);
+        font-size: 10px; font-weight: 700; letter-spacing: 0.05em; line-height: 140%;
+        text-transform: uppercase; color: #1326194D;
+      }
+      .cm-bubble {
+        position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 10px));
+        padding: 4px 8px; border-radius: 4px; background: #E54D00; --bc: #E54D00;
+        color: #FFFFFF; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; line-height: 140%;
+        text-transform: uppercase; white-space: nowrap; box-shadow: 0 6px 14px -4px #13261966;
+        transition: background 0.25s ease;
+      }
+      .cm-bubble::after {
+        content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+        border: 5px solid transparent; border-top-color: var(--bc);
+        transition: border-top-color 0.25s ease;
+      }
+
+      /* =========================================================================
+         SLIDER CARD — dragging this calls the exact same setGPA() the demo
+         loop calls, so "manual" and "automatic" are the same code path.
+         ========================================================================= */
+      .cm-scenario { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 12px; }
+      .cm-scenario-head { display: flex; align-items: center; justify-content: space-between; }
+      .cm-scenario-head .k { font-size: 16px; font-weight: 700; line-height: 110%; color: #1326194D; }
+      .cm-scenario-head .v { font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; }
+
+      .cm-track-wrap { position: relative; height: 24px; display: flex; align-items: center; touch-action: none; cursor: pointer; }
+      .cm-track { position: relative; width: 100%; height: 4px; border-radius: 72px; background: rgba(119, 204, 91, 0.5); }
+      .cm-track-fill { position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 72px; background: #227322; }
+      .cm-thumb {
+        position: absolute; top: 50%; left: 0; width: 16px; height: 16px; margin-left: -8px;
+        transform: translateY(-50%); border-radius: 50%; background: #227322;
+        box-shadow: 0 0 0 3px #F9F7F2, 0 2px 6px #13261940;
+        touch-action: none; cursor: grab;
+      }
+      .cm-thumb:active { cursor: grabbing; }
+
+      .cm-scenario-minmax { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; line-height: 120%; color: #1326194D; }
+
+    </style>
+  </head>
+  <body>
+    <div class="stack" id="stack">
+      <!-- ---- Graph card ---- -->
+      <div class="cm-card cm-graph">
+        <div class="cm-graph-head">
+          <div class="cm-graph-title">Chances based on</div>
+          <div class="cm-metric-pill">
+            <span>GPA</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="#227322" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+
+        <div class="cm-graph-sub" id="cmSubhead">Your GPA is 1.80 below the admitted range</div>
+
+        <div class="cm-stat-row">
+          <div class="cm-stat is-you"><span class="lbl">Your GPA</span><span class="val" id="cmStatYou">2.0</span></div>
+          <div class="cm-stat is-median"><span class="lbl">Median GPA</span><span class="val">3.8</span></div>
+          <div class="cm-stat is-chance"><span class="lbl">Your chances</span><span class="val" id="cmStatChance">0%</span></div>
+        </div>
+
+        <div class="cm-chart-wrap" id="cmChartWrap">
+          <div class="cm-chart-toplabels">
+            <span id="cmLabelThreshold">Threshold</span>
+            <span id="cmLabelMedian">Median</span>
+          </div>
+          <svg class="cm-chart-svg" id="cmChartSvg" viewBox="0 0 337 110" preserveAspectRatio="none">
+            <defs>
+              <!-- Classic thermal gradation — red through yellow to green,
+                   one continuous blend rather than two solid fields with a
+                   narrow hand-picked crossover band. -->
+              <linearGradient id="cmGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#E54D00"/>
+                <stop offset="50%" stop-color="#F2A900"/>
+                <stop offset="100%" stop-color="#227322"/>
+              </linearGradient>
+            </defs>
+            <g id="cmBaselineDots"></g>
+            <line id="cmLineThreshold" y1="0" y2="110" stroke="#1326194D" stroke-width="1" stroke-dasharray="3 3"/>
+            <line id="cmLineMedian" y1="0" y2="110" stroke="#1326194D" stroke-width="1" stroke-dasharray="3 3"/>
+            <path id="cmPath" fill="none" stroke="url(#cmGrad)" stroke-width="3.5" stroke-linecap="round"/>
+            <circle id="cmDot" r="7" fill="#E54D00" stroke="#FFFFFF" stroke-width="2.5"/>
+          </svg>
+          <div class="cm-chart-bottomlabels">
+            <span id="cmAxisThreshold">3.5</span>
+            <span id="cmAxisMedian">3.8</span>
+          </div>
+          <div class="cm-bubble" id="cmBubble">0%</div>
+        </div>
+      </div>
+
+      <!-- ---- Slider card ---- -->
+      <div class="cm-card cm-scenario">
+        <div class="cm-scenario-head">
+          <span class="k">Drag to explore</span>
+          <span class="v" id="cmSimulatedLabel">Simulated GPA: 2.0</span>
+        </div>
+        <div class="cm-track-wrap" id="cmTrackWrap">
+          <div class="cm-track" id="cmTrack">
+            <div class="cm-track-fill" id="cmTrackFill"></div>
+          </div>
+          <div class="cm-thumb" id="cmThumb"></div>
+        </div>
+        <div class="cm-scenario-minmax"><span>Min. 2.0</span><span>4.0</span></div>
+      </div>
+    </div>
+
+    <script>
+      /* ==========================================================================
+         THE MODEL — one logistic function is the entire mechanism. It's fit so
+         chanceFromGPA(3.2) lands on the 4% the static design specced, which also
+         validates the curve shape against the source rather than being an
+         arbitrary S-curve: threshold (3.5) crosses ~17%, median (3.8) is by
+         definition 50%, and the ceiling at a 4.0 settles around 74% — nobody
+         is a "sure thing" on GPA alone.
+         ========================================================================== */
+      const GPA_MIN = 2.0, GPA_MAX = 4.0;
+      const THRESHOLD = 3.5, MEDIAN = 3.8;
+      const STEEPNESS = 5.297;
+      const CHANCE_HEADROOM = 85; // curve's visual ceiling as a % of chart height, so the line never touches the top
+
+      function chanceFromGPA(gpa) {
+        return 100 / (1 + Math.exp(-STEEPNESS * (gpa - MEDIAN)));
+      }
+
+      const CHART_W = 337, CHART_H = 110;
+      function gpaToX(gpa) { return (gpa - GPA_MIN) / (GPA_MAX - GPA_MIN) * CHART_W; }
+      function chanceToY(pct) { return CHART_H - Math.min(1, pct / CHANCE_HEADROOM) * CHART_H; }
+
+      const ORANGE = '#E54D00', GREEN = '#227322';
+
+      /* ---- Elements ---- */
+      const chartSvg = document.getElementById('cmChartSvg');
+      const path = document.getElementById('cmPath');
+      const dot = document.getElementById('cmDot');
+      const bubble = document.getElementById('cmBubble');
+      const chartWrap = document.getElementById('cmChartWrap');
+      const lineThreshold = document.getElementById('cmLineThreshold');
+      const lineMedian = document.getElementById('cmLineMedian');
+      const labelThreshold = document.getElementById('cmLabelThreshold');
+      const labelMedian = document.getElementById('cmLabelMedian');
+      const axisThreshold = document.getElementById('cmAxisThreshold');
+      const axisMedian = document.getElementById('cmAxisMedian');
+      const baselineDots = document.getElementById('cmBaselineDots');
+
+      const statYou = document.getElementById('cmStatYou');
+      const statChance = document.getElementById('cmStatChance');
+      const statChanceRow = statChance.closest('.cm-stat');
+      const subhead = document.getElementById('cmSubhead');
+      const simulatedLabel = document.getElementById('cmSimulatedLabel');
+
+      const trackWrap = document.getElementById('cmTrackWrap');
+      const track = document.getElementById('cmTrack');
+      const trackFill = document.getElementById('cmTrackFill');
+      const thumb = document.getElementById('cmThumb');
+
+      /* ---- One-time chart geometry: dashed reference lines + curve path ---- */
+      const thresholdX = gpaToX(THRESHOLD);
+      const medianX = gpaToX(MEDIAN);
+      lineThreshold.setAttribute('x1', thresholdX); lineThreshold.setAttribute('x2', thresholdX);
+      lineMedian.setAttribute('x1', medianX); lineMedian.setAttribute('x2', medianX);
+      // Each label centers on its own dashed line — the CSS's default
+      // translateX(-50%) — the font is just small/tight-tracked enough
+      // (see .cm-chart-toplabels span) that threshold and median don't touch.
+      labelThreshold.style.left = thresholdX + 'px'; labelThreshold.textContent = 'Threshold';
+      labelMedian.style.left = medianX + 'px'; labelMedian.textContent = 'Median';
+      axisThreshold.style.left = thresholdX + 'px'; axisThreshold.textContent = THRESHOLD.toFixed(1);
+      axisMedian.style.left = medianX + 'px'; axisMedian.textContent = MEDIAN.toFixed(1);
+
+      let dotsHtml = '';
+      for (let i = 0; i <= 16; i++) {
+        const x = (i / 16) * CHART_W;
+        dotsHtml += '<circle cx="' + x.toFixed(1) + '" cy="' + (CHART_H - 2) + '" r="2" fill="#1326191F"/>';
+      }
+      baselineDots.innerHTML = dotsHtml;
+
+      let pathD = '';
+      const SAMPLES = 48;
+      for (let i = 0; i <= SAMPLES; i++) {
+        const gpa = GPA_MIN + (GPA_MAX - GPA_MIN) * (i / SAMPLES);
+        const x = gpaToX(gpa);
+        const y = chanceToY(chanceFromGPA(gpa));
+        pathD += (i === 0 ? 'M' : 'L') + x.toFixed(2) + ' ' + y.toFixed(2) + ' ';
+      }
+      path.setAttribute('d', pathD.trim());
+
+      /* ---- Copy that reacts to the simulated GPA ---- */
+      function subheadText(gpa) {
+        const diff = Math.abs(gpa - MEDIAN);
+        if (diff < 0.05) return 'Your GPA matches the admitted range';
+        return 'Your GPA is ' + diff.toFixed(2) + ' ' + (gpa < MEDIAN ? 'below' : 'above') + ' the admitted range';
+      }
+      /* ==========================================================================
+         setGPA() — the single source of truth. The slider calls it while
+         dragging, the idle demo below calls it every tick; nothing else is
+         allowed to touch the dot, the bubble or the stat row directly.
+         ========================================================================== */
+      let currentGPA = GPA_MIN;
+      function setGPA(gpa) {
+        gpa = Math.min(GPA_MAX, Math.max(GPA_MIN, gpa));
+        currentGPA = gpa;
+
+        const pct = chanceFromGPA(gpa);
+        const pctRounded = Math.max(0, Math.round(pct));
+        const above = gpa >= THRESHOLD;
+        const color = above ? GREEN : ORANGE;
+
+        statYou.textContent = gpa.toFixed(1);
+        statChance.textContent = pctRounded + '%';
+        statChanceRow.querySelectorAll('.lbl, .val').forEach((el) => { el.style.color = color; });
+        subhead.textContent = subheadText(gpa);
+        simulatedLabel.textContent = 'Simulated GPA: ' + gpa.toFixed(1);
+
+        const t = (gpa - GPA_MIN) / (GPA_MAX - GPA_MIN);
+        const trackW = track.clientWidth || CHART_W;
+        trackFill.style.width = (t * trackW) + 'px';
+        thumb.style.left = (t * trackW) + 'px';
+
+        const x = gpaToX(gpa);
+        const y = chanceToY(pct);
+        dot.setAttribute('cx', x);
+        dot.setAttribute('cy', y);
+        dot.setAttribute('fill', color);
+
+        const chartW = chartWrap.clientWidth || CHART_W;
+        const scaleX = chartW / CHART_W;
+        bubble.style.left = (x * scaleX) + 'px';
+        bubble.style.top = (18 + y) + 'px';
+        bubble.style.background = color;
+        bubble.style.setProperty('--bc', color);
+        bubble.textContent = pctRounded + '%';
+      }
+
+      /* ---- Drag: pointer position -> GPA -> setGPA(). Same function the demo drives. ---- */
+      let dragging = false;
+      let resumeTimer = null;
+
+      function xToGPA(clientX) {
+        const rect = track.getBoundingClientRect();
+        const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+        return GPA_MIN + t * (GPA_MAX - GPA_MIN);
+      }
+      function onPointerDown(e) {
+        dragging = true;
+        stopDemo();
+        gsap.to(thumb, { scale: 1.25, duration: 0.15, ease: 'power2.out' });
+        setGPA(xToGPA(e.clientX));
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+      }
+      function onPointerMove(e) {
+        if (!dragging) return;
+        setGPA(xToGPA(e.clientX));
+      }
+      function onPointerUp() {
+        dragging = false;
+        gsap.to(thumb, { scale: 1, duration: 0.2, ease: 'power2.out' });
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        clearTimeout(resumeTimer);
+        resumeTimer = setTimeout(playDemo, 2600);
+      }
+      trackWrap.addEventListener('pointerdown', onPointerDown);
+
+      /* ==========================================================================
+         IDLE DEMO — a perfect loop: red zone -> green zone -> back to the red
+         zone, so it closes cleanly instead of settling on some in-between
+         GPA the repeat then has to jump away from. Runs setGPA() through a
+         proxy value on every tick, same as a manual drag.
+         ========================================================================== */
+      const demoProxy = { gpa: currentGPA };
+      let demoTl = null;
+
+      function playDemo() {
+        clearTimeout(resumeTimer);
+        if (demoTl) demoTl.kill();
+        demoProxy.gpa = currentGPA;
+
+        /* The repeating cycle on its own, nested so it only starts once the
+           one-time approach below has actually landed on GPA_MIN. A tween's
+           start value is captured once, at its first render, and every
+           later repeat of that SAME tween replays from that same cached
+           value rather than from wherever the object currently sits — so
+           folding the "ease from currentGPA" leg into this repeating
+           timeline directly would replay the ORIGINAL currentGPA jump on
+           every single cycle, not just the first. Keeping this loop's own
+           start (GPA_MIN) and end (also GPA_MIN, after the sweep back down)
+           identical sidesteps that: every repeat starts from the exact value
+           the previous one ended on. */
+        const loop = gsap.timeline({ repeat: -1, defaults: { onUpdate: () => setGPA(demoProxy.gpa) } })
+          .to(demoProxy, { gpa: GPA_MAX, duration: 3.2, ease: 'sine.inOut' })   // sweep up to the green zone
+          .to({}, { duration: 0.5 })                                        // hold in the green zone
+          .to(demoProxy, { gpa: GPA_MIN, duration: 3.2, ease: 'sine.inOut' })   // sweep back down — closes the loop
+          .to({}, { duration: 0.5 });                                       // hold in the red zone, then repeats
+
+        // One-time approach: ease from wherever the slider currently sits
+        // (already the red zone on load, or wherever a manual drag left it)
+        // into the loop's start point, then hand off to the repeating cycle.
+        demoTl = gsap.timeline({ defaults: { onUpdate: () => setGPA(demoProxy.gpa) } })
+          .to(demoProxy, { gpa: GPA_MIN, duration: 0.8, ease: 'power2.inOut' })
+          .to({}, { duration: 0.5 })
+          .add(loop);
+      }
+      function stopDemo() {
+        if (demoTl) { demoTl.kill(); demoTl = null; }
+      }
+
+      /* ==========================================================================
+         Recording hook — same convention as 009/010/011/012/020's __demo* globals.
+         ========================================================================== */
+      window.__demoChanceMe = {
+        setGPA,
+        play: playDemo,
+        stop: stopDemo,
+      };
+      window.__recordSettle = function () {
+        setGPA(GPA_MIN);
+      };
+
+      setGPA(GPA_MIN);
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder a storyboard drives this.
+        if (!window.__capture) gsap.delayedCall(0.6, playDemo);
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

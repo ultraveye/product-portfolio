@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hero's Journey / Kollegio</title>
+    <meta name="description" content="Kollegio's admissions journey map — an isometric path through three Acts (The Calling, Craft your legend, The Quest) that's taller than one phone screen, so it scrolls: each milestone settles into place as it enters view, with an Ask Reka bar floating mid-path." />
+
+    <!-- GSAP + ScrollTrigger via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/ScrollTrigger.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         DEVICE — no browser chrome drawn at all (no status bar, no bottom
+         Safari toolbar), so the frame is just the 768px content viewport,
+         well under the project's 848px device-height cap. No status-bar
+         band is reserved as blank space either — the scrolling canvas runs
+         full-bleed underneath the nav (see .hj-page). A soft blur wash sits
+         directly behind the nav bar itself (see .hj-nav-backdrop) so content
+         passing under it reads as gently out of focus; nothing further down
+         is touched, so the rest of the scroll stays crisp.
+         ========================================================================= */
+      .device {
+        width: 375px;
+        height: 768px;
+        border-radius: 48px;
+        overflow: clip;
+        position: relative;
+        background: #F9F7F2;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* =========================================================================
+         PAGE — the actual scroll container. Runs from the device's true top
+         (not below a reserved status-bar gap) down through the 768px the
+         design calls for, so content genuinely scrolls up through the status
+         bar's own zone instead of stopping short of it — only one phone
+         screen's worth of the 1503px-tall Figma frame is visible at a time;
+         overflow-y does the rest. Scrollbar is hidden so it reads as a native
+         mobile scroll. Positioned absolute, not a margin on a flow element —
+         a margin here escapes .device's own box via collapsing even through
+         overflow:clip, which once inflated the stage harness's wrapper and
+         landed its status-bar overlay outside the frame.
+         ========================================================================= */
+      .hj-page {
+        position: absolute; left: 0; top: 0; width: 375px; height: 768px;
+        overflow-y: auto; overflow-x: hidden;
+        -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+        background: #F9F7F2;
+        scrollbar-width: none; -ms-overflow-style: none;
+      }
+      .hj-page::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+      .hj-canvas { position: relative; width: 375px; height: 1560px; }
+      .hj-canvas * { box-sizing: border-box; }
+      .hj-canvas img { display: block; }
+
+      .hj-abs { position: absolute; }
+      .hj-tx50 { transform: translateX(-50%); }
+
+      .hj-path img, .hj-icon img, .hj-pedestal img { width: 100%; height: 100%; }
+
+      .hj-caption {
+        position: absolute; transform: translateX(-50%);
+        font-weight: 700; font-size: 14px; line-height: 1.2; text-align: center;
+        color: #132619A6;
+      }
+
+      /* ---- Act 2 group — kept as one offset block (left:-103, top:522) so its
+           children can be transcribed at Figma's own LOCAL coordinates instead
+           of hand-adding the offset to every one of them. ---- */
+      .hj-act2 { position: absolute; left: -103px; top: 522px; width: 579px; height: 593px; }
+
+      .hj-act-pill {
+        position: absolute; transform: translateX(-50%);
+        background: #F9F7F2; display: flex; align-items: center; justify-content: center;
+        padding: 8px 12px; white-space: nowrap;
+      }
+      .hj-act-pill span { font-weight: 700; font-size: 16px; line-height: 1.2; color: #132619A6; }
+
+      /* ---- Ask Reka dock — pinned to the screen (a sibling of .hj-page, not
+         part of the scrolling canvas), so it stays put through the whole
+         scroll instead of travelling away with the "Discover scholarships"
+         tree it originally sat over. top:571 is the design's own offset for
+         where the gradient wash starts (.hj-page now runs flush from device
+         top:0, so no safe-area addition is needed here anymore); bottom:0
+         stretches it the rest of the way to the device's true bottom edge,
+         so the wash (and its solid-cream tail) fills the whole strip below
+         the bar. Only the bar itself takes clicks/drags — the surrounding
+         wash lets scroll gestures on the (currently empty) rest of the band
+         pass through to the page underneath. */
+      .hj-reka-dock {
+        position: absolute; left: 0; top: 571px; bottom: 0; width: 375px;
+        background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(242,239,229,0.75) 80.77%, #F2EFE5 100%);
+        pointer-events: none; z-index: 10;
+      }
+      /* Anchored to the DOCK's top (not its bottom) so its on-screen position
+         stays put regardless of how far the dock stretches below it.
+         border-radius:22px (half the 44px height) makes it a full pill,
+         rounded all the way rather than the old 8px soft-corner rectangle. */
+      .hj-reka {
+        position: absolute; left: 16px; top: 137px; width: 343px; height: 44px;
+        background: #FFFFFF; border: 1px solid #F2EFE5; border-radius: 22px;
+        pointer-events: auto;
+      }
+      .hj-reka-avatar { position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; mix-blend-mode: darken; }
+      .hj-reka-avatar img { width: 100%; height: 100%; }
+      .hj-reka-copy { position: absolute; left: 43px; top: 7px; width: 262px; display: flex; flex-direction: column; }
+      .hj-reka-copy .k { font-weight: 700; font-size: 10px; line-height: 1; color: #132619A6; margin-bottom: 2px; }
+      .hj-reka-copy .q { font-weight: 700; font-size: 14px; line-height: 1.4; color: #132619; }
+      .hj-reka-send {
+        position: absolute; left: 305px; top: 6px; width: 30px; height: 30px; border-radius: 15px;
+        background: #2273221A; display: flex; align-items: center; justify-content: center;
+      }
+      .hj-reka-send img { width: 18px; height: 18px; }
+
+      /* ---- "Lock in your major" flag ---- */
+      .hj-flag-pole { position: absolute; left: 276.55px; top: 215px; width: 4.1px; height: 56.723px; background: #F2EFE5; border: 0.683px solid #132619; border-radius: 2.734px 2.734px 0 0; }
+      .hj-flag-banner { position: absolute; left: 223.5px; top: 223px; width: 110px; height: 20px; background: #9B5524; border: 0.683px solid #132619; border-radius: 2.734px; }
+      .hj-flag-text { position: absolute; left: 279px; top: 227px; transform: translateX(-50%); font-weight: 700; font-size: 12px; line-height: 1; color: #F2EFE5; white-space: nowrap; }
+
+      /* ---- Nav backdrop wash — blur only, no fill, so it reads as the
+         scrolling art going soft behind glass rather than a tinted panel.
+         Pulled shorter than the navbar's own 76px (44px row + 16px padding
+         top/bottom) on purpose: fading out by 60px leaves clearance before
+         .hj-heading starts at top:76px, so the blur never reaches down into
+         the heading text. The mask holds full strength through 28px (the
+         icon row's own top half) then fades over the rest, so it still
+         dissolves gradually rather than cutting off sharply. pointer-events:
+         none lets scroll/drag gestures on .hj-page pass straight through. */
+      .hj-nav-backdrop {
+        position: absolute; left: 0; top: 0; width: 375px; height: 60px;
+        -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 28px, transparent 60px);
+        mask-image: linear-gradient(to bottom, #000 0, #000 28px, transparent 60px);
+        pointer-events: none; z-index: 9;
+      }
+
+      /* top:0 — .hj-navbar's own padding:16px already pushes the buttons
+         16px clear of the device's top edge (and 16px in from left/right),
+         same as the 16px edge inset .hj-reka uses on its own
+         left/right/bottom. Adding a top offset on top of that padding
+         would double it up, so the container itself sits flush at 0. */
+      .hj-navbar { position: absolute; left: -1px; top: 0; width: 375px; padding: 16px; display: flex; align-items: center; justify-content: space-between; pointer-events: auto; z-index: 11; }
+      .hj-navbar-left { display: flex; align-items: center; gap: 8px; }
+      .hj-menu-btn {
+        width: 44px; height: 44px; border-radius: 90px; background: #FFFFFF;
+        border: 1px solid #F2EFE54D; display: flex; align-items: center; justify-content: center;
+      }
+      .hj-menu-btn img { width: 24px; height: 24px; }
+      .hj-brand-pill {
+        width: 139px; height: 44px; padding: 12px 16px; border-radius: 80px;
+        background: #FFFFFF; border: 0.5px solid #F2EFE54D;
+        -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+        box-shadow: 4px 4px 6px #4A4A681A;
+        display: flex; align-items: center;
+      }
+      .hj-brand-symbol { width: 19.907px; height: 20px; flex-shrink: 0; }
+      .hj-brand-symbol img { width: 100%; height: 100%; }
+      /* Deliberately NOT clipped — the wordmark asset's natural height (25.78px)
+         is taller than this 20px box because its g-descender hangs below the
+         box in the source design too (same call 019/020 made for their own
+         hand-typed wordmark). Clipping it here reads as "kolleaio". */
+      .hj-brand-wordmark { position: relative; width: 85.625px; height: 20px; margin-left: 2.5px; }
+      .hj-brand-wordmark img { position: absolute; left: 0; top: 0; width: 85.625px; height: auto; }
+
+      .hj-navbar-right {
+        display: flex; align-items: center; gap: 12px; padding: 4px; border-radius: 90px;
+        background: #FFFFFF; border: 0.5px solid #F2EFE54D;
+        -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+        box-shadow: 4px 4px 6px #4A4A681A;
+      }
+      .hj-icon-btn { position: relative; width: 36px; height: 36px; border-radius: 28.8px; display: flex; align-items: center; justify-content: center; }
+      .hj-icon-btn img { width: 21.6px; height: 21.6px; }
+      .hj-badge {
+        position: absolute; left: 20px; top: 4px; width: 10.8px; height: 10.8px; border-radius: 28.8px;
+        background: #E54D00; display: flex; align-items: center; justify-content: center;
+        font-weight: 700; font-size: 9px; line-height: 1; letter-spacing: 0.45px; text-transform: uppercase; color: #F2EFE5;
+      }
+      .hj-nav-divider { width: 1px; height: 24px; background: #D0D4D1; }
+      .hj-avatar {
+        width: 36px; height: 36px; border-radius: 40px; background: #4588E5;
+        -webkit-backdrop-filter: blur(20.25px); backdrop-filter: blur(20.25px);
+        box-shadow: 4.5px 4.5px 6.75px #4A4A681A;
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 700; font-size: 17.72px; color: #F2EFE5;
+      }
+
+      /* ---- Heading block ---- */
+      .hj-heading { position: absolute; left: 187px; top: 76px; transform: translateX(-50%); width: 220px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .hj-heading-eyebrow { font-weight: 700; font-size: 12px; line-height: 1.2; color: #227322; text-align: center; }
+      .hj-heading-title { font-weight: 700; font-size: 24px; line-height: 1; color: #132619; text-align: center; margin: 0; }
+      .hj-journey-pill {
+        display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 72px;
+        background: #FFFFFF; border: 1px solid #1326194D;
+      }
+      .hj-journey-pill img { width: 18px; height: 18px; }
+      .hj-journey-pill span { font-weight: 700; font-size: 16px; line-height: 1.1; color: #132619; white-space: nowrap; }
+
+      /* Every milestone (pedestal + icon + caption), both Act dividers and the
+         Reka bar start hidden and settle into place as the scroll passes them —
+         see the ScrollTrigger loop at the bottom. Kept off the decorative path
+         art (the vector illustrations) and the fixed nav/heading, which are
+         always-visible chrome, not milestones. */
+      .hj-reveal { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div class="device" id="device">
+      <!-- ================= SCROLLABLE JOURNEY ================= -->
+      <div class="hj-page" id="hjPage">
+        <div class="hj-canvas" id="hjCanvas">
+          <!-- Decorative flourish behind Act 1 -->
+          <div class="hj-abs hj-path" style="left:-40px; top:231px; width:512px; height:250.572px;">
+            <img src="assets/021-HEROS-JOURNEY/path-vector-93.svg" alt="" />
+          </div>
+
+          <!-- ============= ACT 2 GROUP ============= -->
+          <div class="hj-act2">
+            <div class="hj-abs hj-path" style="left:159.5px; top:122px; width:292px; height:471px;">
+              <img src="assets/021-HEROS-JOURNEY/path-vector-101.svg" alt="" />
+            </div>
+
+            <div class="hj-caption hj-reveal" style="left:287px; top:151px; width:100px;">Discover scholarships</div>
+            <div class="hj-caption hj-reveal" style="left:372.5px; top:292px; width:107px;">Shortlist 3 scholarships</div>
+            <div class="hj-caption hj-reveal" style="left:172px; top:422px; width:100px;">Log your extracurriculars</div>
+            <div class="hj-caption hj-reveal" style="left:273.5px; top:556px; width:91px;">Brainstorm essays ideas</div>
+
+            <div class="hj-abs" style="left:135px; top:17px; width:310px; height:1px;">
+              <img src="assets/021-HEROS-JOURNEY/divider-line.svg" alt="" style="width:100%;" />
+            </div>
+            <div class="hj-act-pill hj-reveal" style="left:290px; top:0;"><span>Act 2: Craft your legend</span></div>
+
+            <div class="hj-abs hj-pedestal hj-reveal" style="left:248.5px; top:93px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+            <div class="hj-abs hj-pedestal hj-reveal" style="left:330.5px; top:232px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+            <div class="hj-abs hj-pedestal hj-reveal" style="left:141.5px; top:362px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+            <div class="hj-abs hj-pedestal hj-reveal" style="left:235.5px; top:498px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+
+            <div class="hj-abs hj-icon hj-reveal" style="left:256.78px; top:59px; width:61.722px; height:65.353px;"><img src="assets/021-HEROS-JOURNEY/icon-tree.svg" alt="" /></div>
+            <div class="hj-abs hj-icon hj-reveal" style="left:344.5px; top:222px; width:44.227px; height:41.625px;"><img src="assets/021-HEROS-JOURNEY/icon-chest.svg" alt="" /></div>
+            <div class="hj-abs hj-icon hj-reveal" style="left:148.5px; top:353px; width:63.546px; height:45.761px;"><img src="assets/021-HEROS-JOURNEY/icon-boat.svg" alt="" /></div>
+
+            <div class="hj-abs hj-icon hj-reveal" style="left:256.5px; top:494px; width:33px; height:36.526px;">
+              <img src="assets/021-HEROS-JOURNEY/icon-campfire-1.svg" alt="" style="position:absolute; left:0; top:13.2px; width:33px; height:23.324px;" />
+              <img src="assets/021-HEROS-JOURNEY/icon-campfire-2.svg" alt="" style="position:absolute; left:0.37px; top:13.88px; width:33px; height:23.324px; transform:rotate(180deg) scaleY(-1);" />
+              <img src="assets/021-HEROS-JOURNEY/icon-campfire-3.svg" alt="" style="position:absolute; left:4.86px; top:-7.48px; width:23.101px; height:36.962px;" />
+            </div>
+          </div>
+
+          <!-- ============= ACT 1 — "Lock in your major" ============= -->
+          <div class="hj-abs hj-pedestal hj-reveal" style="left:170.72px; top:239.93px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal-alt.svg" alt="" /></div>
+          <div class="hj-caption hj-reveal" style="left:294.5px; top:452px; width:98px;">Add 3 colleges to your list</div>
+          <div class="hj-caption hj-reveal" style="left:85px; top:376px; width:104px;">Explore college matches</div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:172px; top:208px; width:73px; height:76.5px;"><img src="assets/021-HEROS-JOURNEY/icon-signpost.svg" alt="" /></div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:191.5px; top:245px; width:36.145px; height:27px;"><img src="assets/021-HEROS-JOURNEY/icon-compass.svg" alt="" /></div>
+          <div class="hj-abs hj-flag-pole hj-reveal"></div>
+          <div class="hj-abs hj-flag-banner hj-reveal"></div>
+          <div class="hj-flag-text hj-reveal">Lock in your major</div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:329.5px; top:222.52px; width:15.574px; height:20.503px; transform:rotate(180deg) scaleY(-1);"><img src="assets/021-HEROS-JOURNEY/icon-pennant.svg" alt="" /></div>
+
+          <!-- ============= ACT 1 — "Explore college matches" / "Add 3 colleges" ============= -->
+          <div class="hj-abs hj-pedestal hj-reveal" style="left:45px; top:316px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+          <div class="hj-abs hj-pedestal hj-reveal" style="left:251.5px; top:392px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:58px; top:291px; width:49.392px; height:65px;"><img src="assets/021-HEROS-JOURNEY/icon-telescope.svg" alt="" /></div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:264.5px; top:381px; width:49.71px; height:47.419px;"><img src="assets/021-HEROS-JOURNEY/icon-tent.svg" alt="" /></div>
+
+          <!-- ============= ACT 3 ============= -->
+          <div class="hj-abs hj-path hj-tx50" style="left:187.2px; top:1251px; width:349.408px; height:171px;">
+            <img src="assets/021-HEROS-JOURNEY/path-vector-109.svg" alt="" />
+          </div>
+
+          <div class="hj-caption hj-reveal" style="left:73.5px; top:1430px; width:81px;">Finish your applications</div>
+          <div class="hj-caption hj-reveal" style="left:195px; top:1292px; width:104px;">Complete first draft</div>
+          <div class="hj-caption hj-reveal" style="left:304px; top:1423px; white-space:nowrap; line-height:1.4;">Claim your seat</div>
+
+          <div class="hj-abs hj-pedestal hj-reveal" style="left:144px; top:1238px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+          <div class="hj-abs hj-pedestal hj-reveal" style="left:41px; top:1371px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+          <div class="hj-abs hj-pedestal hj-reveal" style="left:266.5px; top:1363px; width:75.491px; height:54.068px;"><img src="assets/021-HEROS-JOURNEY/pedestal.svg" alt="" /></div>
+
+          <div class="hj-abs hj-icon hj-reveal" style="left:53px; top:1340px; width:51.201px; height:63px;"><img src="assets/021-HEROS-JOURNEY/icon-tram.svg" alt="" /></div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:274.02px; top:1344px; width:60.478px; height:56.724px;"><img src="assets/021-HEROS-JOURNEY/icon-mountain-flag.svg" alt="" /></div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:151.99px; top:1233px; width:59.648px; height:44.41px;"><img src="assets/021-HEROS-JOURNEY/icon-books-1.svg" alt="" /></div>
+          <div class="hj-abs hj-icon hj-reveal" style="left:151.99px; top:1222px; width:59.648px; height:44.41px;"><img src="assets/021-HEROS-JOURNEY/icon-books-2.svg" alt="" /></div>
+
+          <div class="hj-abs hj-tx50" style="left:186.5px; top:1169px; width:310px; height:1px;">
+            <img src="assets/021-HEROS-JOURNEY/divider-line.svg" alt="" style="width:100%;" />
+          </div>
+          <div class="hj-act-pill hj-reveal" style="left:187px; top:1151px;"><span>Act 3: The Quest</span></div>
+
+          <!-- ============= HEADING (scrolls normally — only the nav bar
+               above it is sticky) ============= -->
+          <div class="hj-heading">
+            <div class="hj-heading-eyebrow">Act 1: The Calling</div>
+            <h1 class="hj-heading-title">Decide what to study and where?</h1>
+            <div class="hj-journey-pill">
+              <img src="assets/021-HEROS-JOURNEY/icon-route.svg" alt="" />
+              <span>Full journey</span>
+              <img src="assets/021-HEROS-JOURNEY/icon-chevron-selector-vertical.svg" alt="" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blur wash behind the nav bar only — a sibling of .hj-page (not
+           part of the scroll), so it stays put while content passes under it -->
+      <div class="hj-nav-backdrop"></div>
+
+      <!-- ================= TOP NAV — fixed to the screen, not the scroll ============= -->
+      <div class="hj-navbar">
+        <div class="hj-navbar-left">
+          <div class="hj-menu-btn"><img src="assets/021-HEROS-JOURNEY/icon-menu.svg" alt="" /></div>
+          <div class="hj-brand-pill">
+            <div class="hj-brand-symbol"><img src="assets/021-HEROS-JOURNEY/icon-kollegio-symbol.svg" alt="" /></div>
+            <div class="hj-brand-wordmark"><img src="assets/021-HEROS-JOURNEY/icon-kollegio-wordmark.svg" alt="Kollegio" /></div>
+          </div>
+        </div>
+        <div class="hj-navbar-right">
+          <div class="hj-icon-btn">
+            <img src="assets/021-HEROS-JOURNEY/icon-notifications.svg" alt="" />
+            <div class="hj-badge">2</div>
+          </div>
+          <div class="hj-nav-divider"></div>
+          <div class="hj-avatar">S</div>
+        </div>
+      </div>
+
+      <!-- ================= ASK REKA — fixed to the screen, not the scroll ============= -->
+      <div class="hj-reka-dock">
+        <div class="hj-reka" id="hjReka">
+          <div class="hj-reka-avatar"><img src="assets/021-HEROS-JOURNEY/icon-reka-avatar.png" alt="" /></div>
+          <div class="hj-reka-copy">
+            <span class="k">Ask Reka...</span>
+            <span class="q">What do you want to study?</span>
+          </div>
+          <div class="hj-reka-send"><img src="assets/021-HEROS-JOURNEY/icon-arrow-up.svg" alt="" /></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      gsap.registerPlugin(ScrollTrigger);
+
+      const TEMPO = 1;
+      const d = (sec) => +(sec * TEMPO).toFixed(3);
+
+      const page = document.getElementById('hjPage');
+      const reka = document.getElementById('hjReka');
+
+      // The Reka dock lives outside the scroll now (fixed to the screen), so
+      // it gets one settle-in on load instead of a scroll-triggered reveal.
+      gsap.set(reka, { opacity: 0, y: 12, scale: 0.94 });
+      gsap.to(reka, { opacity: 1, y: 0, scale: 1, duration: d(0.5), ease: 'power2.out', delay: d(0.3) });
+
+      /* Every milestone settles up (fade + small rise) the moment the scroll
+         brings it into view, and un-settles again scrolling back past it —
+         `toggleActions` handles both directions, so reset() only has to
+         scroll back to 0 and these reverse themselves on the way up. */
+      const reveals = gsap.utils.toArray('.hj-reveal');
+      reveals.forEach((el) => {
+        gsap.set(el, { y: 18, scale: 0.94 });
+        gsap.to(el, {
+          opacity: 1, y: 0, scale: 1,
+          duration: d(0.5), ease: 'power2.out',
+          scrollTrigger: {
+            trigger: el,
+            scroller: page,
+            start: 'top 92%',
+            toggleActions: 'play none none reverse',
+          },
+        });
+      });
+
+      function reset() {
+        gsap.killTweensOf(page);
+        page.scrollTop = 0;
+        ScrollTrigger.refresh();
+      }
+
+      /* Auto-scroll walkthrough — the "scroll effect" itself, played once on
+         load (interactive browsing only; the recorder drives its own beats)
+         and exposed for a hand-written storyboard, same convention as 013's
+         window.__demoCollegeSwipe. */
+      function scrollTo(y, dur) {
+        return gsap.to(page, { scrollTop: y, duration: dur, ease: 'power1.inOut' });
+      }
+
+      window.__demoHerosJourney = {
+        reset,
+        scrollTo,
+        // Every leg is a real timeline tween (not a fire-and-forget .add()
+        // callback), so each pause genuinely follows its scroll instead of
+        // overlapping it. The climb back up mirrors the way down stage for
+        // stage, so the whole thing is a closed loop — repeat: -1 lands back
+        // on scrollTop 0 every cycle instead of jump-cutting from the bottom
+        // back to the top.
+        play() {
+          reset();
+          const max = page.scrollHeight - page.clientHeight;
+          return gsap.timeline({ repeat: -1 })
+            .to({}, { duration: d(0.4) })
+            .to(page, { scrollTop: max * 0.34, duration: d(1.8), ease: 'power1.inOut' })
+            .to({}, { duration: d(0.5) })
+            .to(page, { scrollTop: max * 0.7, duration: d(2.0), ease: 'power1.inOut' })
+            .to({}, { duration: d(0.5) })
+            .to(page, { scrollTop: max, duration: d(1.8), ease: 'power1.inOut' })
+            .to({}, { duration: d(0.6) })
+            .to(page, { scrollTop: max * 0.7, duration: d(1.8), ease: 'power1.inOut' })
+            .to({}, { duration: d(0.5) })
+            .to(page, { scrollTop: max * 0.34, duration: d(2.0), ease: 'power1.inOut' })
+            .to({}, { duration: d(0.5) })
+            .to(page, { scrollTop: 0, duration: d(1.8), ease: 'power1.inOut' })
+            .to({}, { duration: d(0.6) });
+        },
+      };
+
+      window.__recordSettle = function () {
+        window.__demoHerosJourney.play();
+      };
+
+      reset();
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.5, () => window.__demoHerosJourney.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

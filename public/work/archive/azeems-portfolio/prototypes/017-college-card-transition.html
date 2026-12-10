@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>University Card States / Kollegio</title>
+    <meta name="description" content="One Kollegio university card moving through its own states — a compact list row, the full photo card, and a taller premium card with highlight stats and an about blurb — the whole panel cross-dissolving while the card shell smoothly resizes around it. All three share the same 400px width, so only the height tweens. Built for three states now; more drop in the same way, just another panel in the deck." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #132619; }
+
+      .scene { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+      /* Shared icon box: a fixed square with an absolutely-positioned SVG inside
+         it, sized/placed by the exact percentages Paper exports per icon. Same
+         pattern as 015's `.ico`. */
+      .ico { position: relative; overflow: clip; flex-shrink: 0; display: block; }
+      .ico svg { position: absolute; overflow: visible; }
+      .ico-16 { width: 16px; height: 16px; }
+
+      /* =========================================================================
+         CARD SHELL — the one element that actually owns the white surface,
+         outline and radius. At rest, one state panel renders *inside* it as
+         plain flow content; mid-transition, the outgoing and incoming panels
+         are both made `position:absolute` and stacked on the same corner so
+         they can fade/scale through each other briefly, while the shell's
+         own height and border-radius tween underneath (measured via
+         offsetHeight, not hardcoded). `overflow:hidden` here is what keeps
+         that overlap from spilling past the shell's own edges. Keeping the
+         chrome on the shell — rather than on each panel — means the panel
+         swap never touches the visible card surface.
+         ========================================================================= */
+      .card-slot {
+        position: relative; width: 400px; overflow: hidden;
+        background: #FFFFFF; outline: 1px solid #1326194D; outline-offset: -1px;
+        border-radius: 8px; cursor: pointer; user-select: none;
+      }
+
+      .state { display: flex; flex-direction: column; min-width: 0; }
+      .state[hidden] { display: none !important; }
+
+      /* =========================================================================
+         COMPACT STATE — the list-row card. One outer padding, three stacked
+         rows (header / two-column stats / footer), each closed with a hairline.
+         ========================================================================= */
+      .state-compact { padding: 16px; gap: 8px; }
+
+      .head { align-self: stretch; display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid #1326194D; padding-bottom: 8px; }
+      .who { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+      .name-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; }
+
+      .crest { flex-shrink: 0; display: block; background-size: cover; background-position: 50%; background-image: url(assets/017-COLLEGE-CARD-TRANSITION/humboldt.png); }
+      .state-compact .crest { width: 40px; height: 40px; }
+      .state-expanded .crest { width: 56px; height: 56px; }
+
+      .name { color: #132619; font-weight: 700; line-height: 110%; }
+      .state-compact .name { font-size: 16px; width: 204px; flex-shrink: 0; }
+      .state-expanded .name { font-size: 16px; width: 219px; }
+
+      /* Inline rather than absolute — same fix 015 already made for this exact
+         badge: it has to trail wherever the last line of the name actually
+         ends, and that shifts with font metrics, so a hardcoded left/top (as
+         Paper exports it) drifts out of place. */
+      .verified { display: inline-flex; vertical-align: middle; margin-left: 4px; }
+      .state-compact .verified { width: 18px; height: 18px; }
+      .state-expanded .verified { width: 11.67px; height: 12px; }
+
+      .heart { flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+      .state-compact .heart { width: 20px; height: 20px; }
+      .state-expanded .heart { width: 36px; height: 36px; background: #FFFFFF; }
+
+      .stats { align-self: stretch; display: flex; gap: 8px; }
+      .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+      .stat { display: flex; align-items: center; gap: 4px; }
+      .stat .t { font-size: 12px; font-weight: 700; line-height: 120%; color: #132619; }
+      .stats .stat { align-self: stretch; padding-bottom: 8px; }
+      .stats .stat.is-second { border-top: 1px solid #1326194D; padding-top: 8px; padding-bottom: 0; }
+      .stats .stat.is-target .t { color: #4588E5; }
+
+      .foot { align-self: stretch; display: flex; align-items: center; gap: 8px; border-top: 1px solid #1326194D; }
+      .state-compact .foot { padding-top: 8px; }
+      .state-expanded .foot { padding: 12px 16px; }
+
+      .cta { display: flex; align-items: center; gap: 4px; }
+      .cta .t { color: #227322; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; line-height: 150%; }
+      .chevron.ico { }
+      .state-compact .chevron { width: 16.2px; height: 16.2px; }
+      .state-expanded .chevron { width: 20px; height: 20px; }
+
+      /* =========================================================================
+         EXPANDED STATE — the photo card. A hero image up top, then a body with
+         the name row and a flat stats row, closed by the same footer shape as
+         the compact card so the CTA can glide straight across.
+         ========================================================================= */
+      .state-expanded { padding: 0; }
+
+      .photo {
+        align-self: stretch; flex-shrink: 0; height: 197px; padding: 10px;
+        display: flex; align-items: flex-start; min-width: 0;
+        background-size: cover; background-position: 50%;
+        background-image: url(assets/017-COLLEGE-CARD-TRANSITION/humboldt-campus.png);
+      }
+      .photo-bar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; }
+
+      .pill-safety { display: flex; align-items: center; gap: 4px; height: 24px; padding: 3px 8px; border-radius: 64px; background: #FFFFFF; }
+      .pill-safety .t { font-size: 12px; font-weight: 700; line-height: 120%; color: #132619; }
+
+      .body { align-self: stretch; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
+      .row-name { align-self: stretch; display: flex; align-items: flex-start; gap: 8px; border-bottom: 1px solid #1326194D; padding-bottom: 8px; }
+      .row-name .who { align-items: center; }
+      .meta { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .location { }
+      .state-expanded .location { color: #132619A6; font-size: 14px; font-weight: 700; line-height: 140%; width: max-content; }
+
+      .row-stats { align-self: stretch; display: flex; align-items: center; justify-content: space-between; }
+
+      /* =========================================================================
+         PREMIUM STATE — same 400px width as compact/expanded (this is what
+         actually made 015's old 920px detail page need special-casing: it
+         didn't share the other two states' footprint, so the shell had to
+         widen for it too, not just grow taller). Header first, then an
+         inset photo (its own rounded corners now, not the shell's — it no
+         longer bleeds edge-to-edge), highlights, a rule, and the about
+         text — simply the tallest of the three, not a different-shaped
+         card.
+         ========================================================================= */
+      .state-premium { padding: 16px; gap: 12px; }
+
+      .state-premium .crest { width: 56px; height: 56px; }
+      .state-premium .name { font-size: 16px; font-weight: 700; line-height: 110%; width: 219px; }
+      .state-premium .location { color: #132619A6; font-size: 14px; font-weight: 700; line-height: 120%; }
+      .state-premium .verified { width: 11.67px; height: 12px; }
+
+      .premium-header { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+      .premium-heart { flex-shrink: 0; width: 32px; height: 32px; }
+
+      .premium-photo { align-self: stretch; flex-shrink: 0; height: 244px; border-radius: 5.74px; overflow: hidden; position: relative; background-size: cover; background-position: 50%; background-repeat: no-repeat; }
+      .premium-photo-fade { position: absolute; left: 0; bottom: 0; width: 100%; height: 41.62px; background: linear-gradient(to top, rgba(0,0,0,0.75) 35.843%, rgba(0,0,0,0) 72.892%); }
+
+      /* Figma has this row fixed at 384px — 16px wider than the 368px
+         actually available inside the card's own padding — which just
+         clipped the last stat rather than doing anything useful with the
+         overflow. Letting it scroll instead turns that overflow into a
+         swipeable strip: items stay flex-shrink:0 so the row can run wider
+         than the card, and the scrollbar itself is hidden since the
+         clipped edge already reads as "more here" on its own. */
+      .premium-highlights { align-self: stretch; display: flex; align-items: center; gap: 16px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+      .premium-highlights::-webkit-scrollbar { display: none; }
+      .phstat { display: flex; align-items: center; gap: 6.8px; flex-shrink: 0; }
+      .phstat .ico { width: 20.4px; height: 20.4px; }
+      .phstat .col { display: flex; flex-direction: column; }
+      .phstat .k { font-size: 10.2px; font-weight: 700; line-height: 150%; letter-spacing: 0.04em; color: #132619A6; white-space: nowrap; }
+      .phstat.is-status .k { color: #227322; }
+      .phstat .v { font-size: 13.6px; font-weight: 700; line-height: 110%; color: #132619; white-space: nowrap; }
+
+      .premium-rule { align-self: stretch; height: 1px; background: #1326194D; flex-shrink: 0; }
+
+      .premium-about { align-self: stretch; font-size: 11.9px; font-weight: 700; line-height: 120%; color: #132619A6; }
+    </style>
+  </head>
+  <body>
+    <div class="scene">
+      <div class="card-slot" id="cardSlot">
+        <!-- ================= STATE 1 — COMPACT ROW ================= -->
+        <div class="state state-compact" id="stateCompact">
+          <div class="head">
+            <div class="who">
+              <div class="crest"></div>
+              <div class="name-wrap">
+                <div class="name">California Polytechnic State University -- Humboldt<span class="verified">
+                  <svg viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                    <path transform="translate(-0.3,0)" d="M10.169 1.251C10.169 1.251 11.087 2.233 11.087 2.233C11.402 2.570 11.848 2.755 12.310 2.739C12.310 2.739 13.653 2.694 13.653 2.694C14.096 2.679 14.525 2.848 14.838 3.162C15.152 3.475 15.321 3.904 15.306 4.347C15.306 4.347 15.261 5.690 15.261 5.690C15.245 6.152 15.430 6.598 15.767 6.913C15.767 6.913 16.749 7.831 16.749 7.831C17.073 8.134 17.257 8.557 17.257 9.000C17.257 9.443 17.073 9.866 16.749 10.169C16.749 10.169 15.767 11.087 15.767 11.087C15.430 11.402 15.245 11.848 15.261 12.310C15.261 12.310 15.306 13.653 15.306 13.653C15.321 14.096 15.152 14.525 14.838 14.838C14.525 15.152 14.096 15.321 13.653 15.306C13.653 15.306 12.310 15.261 12.310 15.261C11.848 15.245 11.402 15.430 11.087 15.767C11.087 15.767 10.169 16.749 10.169 16.749C9.866 17.073 9.443 17.257 9.000 17.257C8.557 17.257 8.134 17.073 7.831 16.749C7.831 16.749 6.913 15.767 6.913 15.767C6.598 15.430 6.152 15.245 5.690 15.261C5.690 15.261 4.347 15.306 4.347 15.306C3.904 15.321 3.475 15.152 3.162 14.838C2.848 14.525 2.679 14.096 2.694 13.653C2.694 13.653 2.739 12.310 2.739 12.310C2.755 11.848 2.570 11.402 2.233 11.087C2.233 11.087 1.251 10.169 1.251 10.169C0.927 9.866 0.743 9.443 0.743 9.000C0.743 8.557 0.927 8.134 1.251 7.831C1.251 7.831 2.233 6.913 2.233 6.913C2.570 6.598 2.755 6.152 2.739 5.690C2.739 5.690 2.694 4.347 2.694 4.347C2.679 3.904 2.848 3.475 3.162 3.162C3.475 2.848 3.904 2.679 4.347 2.694C4.347 2.694 5.690 2.739 5.690 2.739C6.152 2.755 6.598 2.570 6.913 2.233C6.913 2.233 7.831 1.251 7.831 1.251C8.134 0.927 8.557 0.743 9.000 0.743C9.443 0.743 9.866 0.927 10.169 1.251Z" fill="#4588E5" />
+                    <path transform="translate(6,7.2)" d="M5.984 0.000C5.984 0.000 1.870 4.000 1.870 4.000C1.870 4.000 0.000 2.182 0.000 2.182" fill="none" stroke="#F2EFE5" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span></div>
+              </div>
+            </div>
+            <div class="heart">
+              <div class="ico" style="width:24px;height:24px">
+                <svg viewBox="0 0 20 17.83" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:8.33333%;top:12.5%;width:83.3333%;height:74.3091%">
+                  <path d="M9.993 2.136C7.994 -0.202 4.660 -0.830 2.155 1.310C-0.350 3.450 -0.703 7.029 1.264 9.560C2.900 11.665 7.850 16.104 9.472 17.541C9.654 17.702 9.744 17.782 9.850 17.814C9.943 17.841 10.044 17.841 10.136 17.814C10.242 17.782 10.333 17.702 10.514 17.541C12.137 16.104 17.086 11.665 18.722 9.560C20.689 7.029 20.380 3.428 17.832 1.310C15.283 -0.808 11.993 -0.202 9.993 2.136Z" fill="none" stroke="rgba(19,38,25,0.65)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="col">
+              <div class="stat is-target">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 13.33 13.33" xmlns="http://www.w3.org/2000/svg" style="left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%">
+                    <path d="M11.333 0.000C11.333 0.000 9.333 2.000 9.333 2.000C9.333 2.000 9.333 4.000 9.333 4.000C9.333 4.000 11.333 4.000 11.333 4.000C11.333 4.000 13.333 2.000 13.333 2.000C13.333 2.000 12.000 1.333 12.000 1.333C12.000 1.333 11.333 0.000 11.333 0.000ZM9.333 4.000C9.333 4.000 6.667 6.667 6.667 6.667M13.333 6.667C13.333 10.349 10.349 13.333 6.667 13.333C2.985 13.333 0.000 10.349 0.000 6.667C0.000 2.985 2.985 0.000 6.667 0.000M10.000 6.667C10.000 8.508 8.508 10.000 6.667 10.000C4.826 10.000 3.333 8.508 3.333 6.667C3.333 4.826 4.826 3.333 6.667 3.333" fill="none" stroke="#4588E5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">Target</div>
+              </div>
+              <div class="stat is-second">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 13.33 10.67" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:8.33333%;top:16.6667%;width:83.3333%;height:66.6667%">
+                    <path d="M13.333 1.108C13.333 1.108 13.333 8.274 13.333 8.274C13.333 8.880 13.333 9.183 13.242 9.339C13.150 9.497 13.061 9.571 12.888 9.631C12.718 9.691 12.375 9.625 11.688 9.493C11.208 9.401 10.638 9.333 10.000 9.333C8.000 9.333 6.000 10.667 3.333 10.667C1.701 10.667 0.818 10.417 0.379 10.223C0.320 10.197 0.291 10.184 0.206 10.104C0.156 10.055 0.063 9.914 0.040 9.848C-0.000 9.738 -0.000 9.678 0.000 9.558C0.000 9.558 0.000 2.393 0.000 2.393C0.000 1.787 0.000 1.484 0.091 1.328C0.183 1.170 0.272 1.096 0.445 1.035C0.615 0.975 0.959 1.041 1.645 1.173C2.126 1.266 2.696 1.333 3.333 1.333C5.333 1.333 7.333 0.000 10.000 0.000C11.632 0.000 12.515 0.250 12.955 0.444C13.013 0.469 13.043 0.482 13.127 0.563C13.178 0.611 13.270 0.753 13.294 0.819C13.333 0.928 13.333 0.988 13.333 1.108ZM8.333 5.333C8.333 6.254 7.587 7.000 6.667 7.000C5.746 7.000 5.000 6.254 5.000 5.333C5.000 4.413 5.746 3.667 6.667 3.667C7.587 3.667 8.333 4.413 8.333 5.333ZM2.667 4.667C2.667 4.667 2.667 7.333 2.667 7.333M10.667 3.333C10.667 3.333 10.667 6.000 10.667 6.000" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">75K/yr after aid</div>
+              </div>
+            </div>
+            <div class="col">
+              <div class="stat">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 10.67 13.33" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:16.6667%;top:8.33333%;width:66.6667%;height:83.3333%">
+                    <path d="M7.333 5.333C7.333 6.438 6.438 7.333 5.333 7.333C4.229 7.333 3.333 6.438 3.333 5.333C3.333 4.229 4.229 3.333 5.333 3.333C6.438 3.333 7.333 4.229 7.333 5.333ZM10.667 5.333C10.667 8.279 8.000 10.667 5.333 13.333C2.667 10.667 0.000 8.279 0.000 5.333C0.000 2.388 2.388 0.000 5.333 0.000C8.279 0.000 10.667 2.388 10.667 5.333Z" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">Arcata, California</div>
+              </div>
+              <div class="stat is-second">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 9.33 13.33" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:20.8333%;top:8.33333%;width:58.3333%;height:83.3334%">
+                    <path d="M9.333 4.667C9.333 7.244 7.244 9.333 4.667 9.333C2.089 9.333 0.000 7.244 0.000 4.667C0.000 2.089 2.089 0.000 4.667 0.000C7.244 0.000 9.333 2.089 9.333 4.667ZM1.978 8.481C1.978 8.481 1.333 13.333 1.333 13.333C1.333 13.333 4.392 11.498 4.392 11.498C4.392 11.498 4.392 11.498 4.392 11.498C4.492 11.438 4.542 11.408 4.595 11.396C4.595 11.396 4.595 11.396 4.595 11.396C4.642 11.386 4.691 11.386 4.738 11.396C4.738 11.396 4.738 11.396 4.738 11.396C4.791 11.408 4.841 11.438 4.941 11.498C4.941 11.498 8.000 13.333 8.000 13.333C8.000 13.333 7.356 8.481 7.356 8.481" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">65% Admission rate</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="foot">
+            <div class="cta">
+              <div class="ico" style="width:20.25px;height:20.25px">
+                <svg viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg" style="left:7.40741%;top:7.40741%;width:74.0741%;height:74.0741%">
+                  <path d="M11.926 2.249C12.080 2.622 12.377 2.919 12.750 3.074C12.750 3.074 14.059 3.616 14.059 3.616C14.432 3.771 14.729 4.068 14.884 4.442C15.039 4.815 15.039 5.235 14.884 5.608C14.884 5.608 14.342 6.916 14.342 6.916C14.187 7.290 14.187 7.710 14.343 8.084C14.343 8.084 14.884 9.391 14.884 9.391C14.960 9.576 15.000 9.775 15.000 9.975C15.000 10.175 14.960 10.374 14.884 10.559C14.807 10.744 14.695 10.912 14.553 11.053C14.411 11.195 14.243 11.307 14.058 11.384C14.058 11.384 12.750 11.926 12.750 11.926C12.377 12.080 12.080 12.377 11.925 12.750C11.925 12.750 11.383 14.059 11.383 14.059C11.228 14.432 10.931 14.729 10.558 14.884C10.184 15.039 9.764 15.039 9.391 14.884C9.391 14.884 8.083 14.342 8.083 14.342C7.709 14.188 7.290 14.188 6.917 14.343C6.917 14.343 5.608 14.884 5.608 14.884C5.234 15.039 4.815 15.039 4.442 14.884C4.069 14.729 3.772 14.433 3.617 14.060C3.617 14.060 3.075 12.750 3.075 12.750C2.920 12.377 2.624 12.080 2.251 11.925C2.251 11.925 0.942 11.383 0.942 11.383C0.568 11.228 0.272 10.932 0.117 10.558C-0.038 10.185 -0.038 9.765 0.116 9.392C0.116 9.392 0.658 8.084 0.658 8.084C0.812 7.710 0.812 7.291 0.657 6.917C0.657 6.917 0.116 5.608 0.116 5.608C0.040 5.423 0.000 5.224 0.000 5.024C-0.000 4.824 0.039 4.625 0.116 4.440C0.193 4.255 0.305 4.087 0.447 3.946C0.588 3.804 0.756 3.692 0.942 3.615C0.942 3.615 2.249 3.073 2.249 3.073C2.623 2.919 2.919 2.623 3.074 2.250C3.074 2.250 3.617 0.941 3.617 0.941C3.771 0.568 4.068 0.271 4.442 0.116C4.815 -0.039 5.235 -0.039 5.608 0.116C5.608 0.116 6.916 0.658 6.916 0.658C7.290 0.812 7.709 0.812 8.083 0.657C8.083 0.657 9.392 0.117 9.392 0.117C9.766 -0.038 10.185 -0.038 10.559 0.117C10.932 0.272 11.229 0.568 11.384 0.942C11.384 0.942 11.926 2.251 11.926 2.251C11.926 2.251 11.926 2.249 11.926 2.249ZM5.250 5.250C5.250 5.250 5.258 5.250 5.258 5.250M5.625 5.250C5.625 5.457 5.457 5.625 5.250 5.625C5.043 5.625 4.875 5.457 4.875 5.250C4.875 5.043 5.043 4.875 5.250 4.875C5.457 4.875 5.625 5.043 5.625 5.250ZM9.750 9.750C9.750 9.750 9.758 9.750 9.758 9.750M10.125 9.750C10.125 9.957 9.957 10.125 9.750 10.125C9.543 10.125 9.375 9.957 9.375 9.750C9.375 9.543 9.543 9.375 9.750 9.375C9.957 9.375 10.125 9.543 10.125 9.750ZM10.500 4.500C10.500 4.500 4.500 10.500 4.500 10.500" fill="none" stroke="#227322" stroke-width="1.575" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="t">See my chances</div>
+            </div>
+            <div class="chevron ico">
+              <svg viewBox="0 0 12 9" xmlns="http://www.w3.org/2000/svg" style="left:18.5185%;top:27.7778%;width:74.0741%;height:55.5556%">
+                <path d="M0.000 4.500C0.000 4.500 12.000 4.500 12.000 4.500C12.000 4.500 7.500 0.000 7.500 0.000M12.000 4.500C12.000 4.500 7.500 9.000 7.500 9.000" fill="none" stroke="#227322" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= STATE 2 — EXPANDED PHOTO CARD ================= -->
+        <div class="state state-expanded" id="stateExpanded" hidden>
+          <div class="photo">
+            <div class="photo-bar">
+              <div class="pill-safety">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 10.67 13.2" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:16.6667%;top:8.61667%;width:66.6667%;height:82.4734%">
+                    <path d="M3.333 6.288C3.333 6.288 4.667 7.621 4.667 7.621C4.667 7.621 7.667 4.621 7.667 4.621M5.799 13.031C7.097 12.274 10.667 9.894 10.667 6.621C10.667 6.621 10.667 3.433 10.667 3.433C10.667 2.900 10.667 2.634 10.579 2.404C10.502 2.202 10.377 2.022 10.215 1.878C10.031 1.716 9.781 1.623 9.282 1.436C9.282 1.436 5.708 0.095 5.708 0.095C5.569 0.043 5.500 0.017 5.429 0.007C5.365 -0.002 5.301 -0.002 5.238 0.007C5.167 0.017 5.097 0.043 4.959 0.095C4.959 0.095 1.384 1.436 1.384 1.436C0.885 1.623 0.636 1.716 0.452 1.878C0.289 2.022 0.164 2.202 0.087 2.404C0.000 2.634 0.000 2.900 0.000 3.433C0.000 3.433 0.000 6.621 0.000 6.621C0.000 9.894 3.569 12.274 4.868 13.031C5.016 13.117 5.089 13.160 5.194 13.183C5.274 13.200 5.392 13.200 5.473 13.183C5.577 13.160 5.651 13.117 5.799 13.031Z" fill="none" stroke="#227322" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">Safety</div>
+              </div>
+              <div class="heart">
+                <div class="ico" style="width:20px;height:20px">
+                  <svg viewBox="0 0 16.67 14.86" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:8.33333%;top:12.5%;width:83.3333%;height:74.3091%">
+                    <path d="M8.328 1.780C6.661 -0.168 3.883 -0.692 1.796 1.092C-0.292 2.875 -0.586 5.857 1.053 7.967C2.417 9.721 6.541 13.420 7.893 14.617C8.045 14.751 8.120 14.818 8.209 14.845C8.286 14.868 8.370 14.868 8.447 14.845C8.535 14.818 8.611 14.751 8.762 14.617C10.114 13.420 14.239 9.721 15.602 7.967C17.241 5.857 16.983 2.857 14.860 1.092C12.736 -0.673 9.994 -0.168 8.328 1.780Z" fill="none" stroke="rgba(19,38,25,0.65)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="body">
+            <div class="row-name">
+              <div class="who">
+                <div class="crest"></div>
+                <div class="meta">
+                  <div class="name">California Polytechnic State University -- Humboldt<span class="verified">
+                    <svg viewBox="0 0 11.67 12" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                      <path d="M5.833 0.000L7.508 1.843L9.958 1.757L9.875 4.278L11.667 6.000L9.875 7.722L9.958 10.243L7.508 10.157L5.833 12.000L4.159 10.157L1.709 10.243L1.791 7.722L0.000 6.000L1.791 4.278L1.709 1.757L4.159 1.843Z" fill="#4588E5" />
+                      <path transform="translate(4,4.667)" d="M3.879 0.000C3.879 0.000 1.212 2.667 1.212 2.667C1.212 2.667 0.000 1.455 0.000 1.455" fill="none" stroke="#F2EFE5" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span></div>
+                  <div class="location">Arcata, California</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-stats">
+              <div class="stat">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 13.33 10.67" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:8.33333%;top:16.6667%;width:83.3333%;height:66.6667%">
+                    <path d="M13.333 1.108C13.333 1.108 13.333 8.274 13.333 8.274C13.333 8.880 13.333 9.183 13.242 9.339C13.150 9.497 13.061 9.571 12.888 9.631C12.718 9.691 12.375 9.625 11.688 9.493C11.208 9.401 10.638 9.333 10.000 9.333C8.000 9.333 6.000 10.667 3.333 10.667C1.701 10.667 0.818 10.417 0.379 10.223C0.320 10.197 0.291 10.184 0.206 10.104C0.156 10.055 0.063 9.914 0.040 9.848C-0.000 9.738 -0.000 9.678 0.000 9.558C0.000 9.558 0.000 2.393 0.000 2.393C0.000 1.787 0.000 1.484 0.091 1.328C0.183 1.170 0.272 1.096 0.445 1.035C0.615 0.975 0.959 1.041 1.645 1.173C2.126 1.266 2.696 1.333 3.333 1.333C5.333 1.333 7.333 0.000 10.000 0.000C11.632 0.000 12.515 0.250 12.955 0.444C13.013 0.469 13.043 0.482 13.127 0.563C13.178 0.611 13.270 0.753 13.294 0.819C13.333 0.928 13.333 0.988 13.333 1.108ZM8.333 5.333C8.333 6.254 7.587 7.000 6.667 7.000C5.746 7.000 5.000 6.254 5.000 5.333C5.000 4.413 5.746 3.667 6.667 3.667C7.587 3.667 8.333 4.413 8.333 5.333ZM2.667 4.667C2.667 4.667 2.667 7.333 2.667 7.333M10.667 3.333C10.667 3.333 10.667 6.000 10.667 6.000" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">43K/year after aid</div>
+              </div>
+              <div class="stat">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 12 13.33" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:12.5%;top:8.33333%;width:75%;height:83.3333%">
+                    <path d="M12.000 5.333C12.000 5.333 0.000 5.333 0.000 5.333M3.200 1.333C3.200 1.333 8.800 1.333 8.800 1.333C9.920 1.333 10.480 1.333 10.908 1.551C11.284 1.743 11.590 2.049 11.782 2.425C12.000 2.853 12.000 3.413 12.000 4.533C12.000 4.533 12.000 10.133 12.000 10.133C12.000 11.253 12.000 11.813 11.782 12.241C11.590 12.618 11.284 12.924 10.908 13.115C10.480 13.333 9.920 13.333 8.800 13.333C8.800 13.333 3.200 13.333 3.200 13.333C2.080 13.333 1.520 13.333 1.092 13.115C0.716 12.924 0.410 12.618 0.218 12.241C0.000 11.813 0.000 11.253 0.000 10.133C0.000 10.133 0.000 4.533 0.000 4.533C0.000 3.413 0.000 2.853 0.218 2.425C0.410 2.049 0.716 1.743 1.092 1.551C1.520 1.333 2.080 1.333 3.200 1.333ZM8.667 0.000C8.667 0.000 8.667 2.667 8.667 2.667M3.333 0.000C3.333 0.000 3.333 2.667 3.333 2.667" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">May 1, 2026</div>
+              </div>
+              <div class="stat">
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 9.33 13.33" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:20.8333%;top:8.33333%;width:58.3333%;height:83.3334%">
+                    <path d="M9.333 4.667C9.333 7.244 7.244 9.333 4.667 9.333C2.089 9.333 0.000 7.244 0.000 4.667C0.000 2.089 2.089 0.000 4.667 0.000C7.244 0.000 9.333 2.089 9.333 4.667ZM1.978 8.481C1.978 8.481 1.333 13.333 1.333 13.333C1.333 13.333 4.392 11.498 4.392 11.498C4.392 11.498 4.392 11.498 4.392 11.498C4.492 11.438 4.542 11.408 4.595 11.396C4.595 11.396 4.595 11.396 4.595 11.396C4.642 11.386 4.691 11.386 4.738 11.396C4.738 11.396 4.738 11.396 4.738 11.396C4.791 11.408 4.841 11.438 4.941 11.498C4.941 11.498 8.000 13.333 8.000 13.333C8.000 13.333 7.356 8.481 7.356 8.481" fill="none" stroke="#132619" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">65% Admission rate</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="foot">
+            <div class="cta">
+              <div class="ico ico-16">
+                <svg viewBox="0 0 13.33 13.33" xmlns="http://www.w3.org/2000/svg" style="left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%">
+                  <path d="M10.601 1.999C10.738 2.331 11.002 2.595 11.333 2.733C11.333 2.733 12.497 3.215 12.497 3.215C12.829 3.352 13.093 3.616 13.230 3.948C13.368 4.280 13.368 4.653 13.230 4.985C13.230 4.985 12.749 6.148 12.749 6.148C12.611 6.480 12.611 6.854 12.749 7.186C12.749 7.186 13.230 8.348 13.230 8.348C13.298 8.512 13.333 8.689 13.333 8.867C13.333 9.045 13.298 9.221 13.230 9.385C13.162 9.550 13.062 9.699 12.936 9.825C12.810 9.951 12.661 10.051 12.496 10.119C12.496 10.119 11.334 10.601 11.334 10.601C11.002 10.738 10.738 11.001 10.600 11.333C10.600 11.333 10.118 12.497 10.118 12.497C9.980 12.829 9.717 13.093 9.385 13.230C9.053 13.368 8.680 13.368 8.347 13.230C8.347 13.230 7.185 12.748 7.185 12.748C6.853 12.611 6.480 12.612 6.148 12.749C6.148 12.749 4.985 13.231 4.985 13.231C4.653 13.368 4.280 13.368 3.948 13.230C3.616 13.093 3.353 12.829 3.215 12.498C3.215 12.498 2.733 11.334 2.733 11.334C2.596 11.002 2.332 10.738 2.001 10.600C2.001 10.600 0.837 10.118 0.837 10.118C0.505 9.981 0.242 9.717 0.104 9.385C-0.034 9.053 -0.034 8.680 0.103 8.348C0.103 8.348 0.585 7.186 0.585 7.186C0.722 6.854 0.722 6.481 0.584 6.149C0.584 6.149 0.103 4.985 0.103 4.985C0.035 4.820 0.000 4.644 0.000 4.466C-0.000 4.288 0.035 4.111 0.103 3.947C0.171 3.782 0.271 3.633 0.397 3.507C0.523 3.381 0.672 3.281 0.837 3.213C0.837 3.213 2.000 2.732 2.000 2.732C2.331 2.595 2.595 2.331 2.733 2.000C2.733 2.000 3.215 0.837 3.215 0.837C3.352 0.504 3.616 0.241 3.948 0.103C4.280 -0.034 4.653 -0.034 4.985 0.103C4.985 0.103 6.148 0.585 6.148 0.585C6.480 0.722 6.853 0.722 7.185 0.584C7.185 0.584 8.349 0.104 8.349 0.104C8.681 -0.034 9.054 -0.034 9.386 0.104C9.718 0.241 9.981 0.505 10.119 0.837C10.119 0.837 10.601 2.001 10.601 2.001C10.601 2.001 10.601 1.999 10.601 1.999ZM4.667 4.667C4.667 4.667 4.673 4.667 4.673 4.667M5.000 4.667C5.000 4.851 4.851 5.000 4.667 5.000C4.483 5.000 4.333 4.851 4.333 4.667C4.333 4.483 4.483 4.333 4.667 4.333C4.851 4.333 5.000 4.483 5.000 4.667ZM8.667 8.667C8.667 8.667 8.673 8.667 8.673 8.667M9.000 8.667C9.000 8.851 8.851 9.000 8.667 9.000C8.483 9.000 8.333 8.851 8.333 8.667C8.333 8.483 8.483 8.333 8.667 8.333C8.851 8.333 9.000 8.483 9.000 8.667ZM9.333 4.000C9.333 4.000 4.000 9.333 4.000 9.333" fill="none" stroke="#227322" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="t">See my chances</div>
+            </div>
+            <div class="chevron ico">
+              <svg viewBox="0 0 13.33 10" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" style="left:16.6667%;top:25%;width:66.6667%;height:50%">
+                <path d="M0.000 5.000C0.000 5.000 13.333 5.000 13.333 5.000C13.333 5.000 8.333 0.000 8.333 0.000M13.333 5.000C13.333 5.000 8.333 10.000 8.333 10.000" fill="none" stroke="#227322" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= STATE 3 — PREMIUM CARD ================= -->
+        <div class="state state-premium" id="statePremium" hidden>
+          <div class="premium-header">
+            <div class="who">
+              <div class="crest"></div>
+              <div class="meta">
+                <div class="name">California Polytechnic State University -- Humboldt<span class="verified">
+                  <svg viewBox="0 0 11.6667 12" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                    <path d="M5.09323 0.814498C5.49002 0.377828 6.17665 0.377827 6.57343 0.814498L7.1959 1.49954C7.39358 1.71709 7.67697 1.83665 7.97074 1.82644L8.88878 1.79453C9.4673 1.77442 9.94199 2.24821 9.92299 2.82677L9.88993 3.83282C9.88062 4.11614 9.992 4.39011 10.1964 4.58656L10.9168 5.27909C11.326 5.67255 11.326 6.32745 10.9168 6.72091L10.1964 7.41344C9.992 7.60989 9.88062 7.88386 9.88993 8.16719L9.92299 9.17323C9.94199 9.75179 9.4673 10.2256 8.88878 10.2055L7.97074 10.1736C7.67697 10.1633 7.39358 10.2829 7.1959 10.5005L6.57343 11.1855C6.17665 11.6222 5.49002 11.6222 5.09323 11.1855L4.47076 10.5005C4.27308 10.2829 3.98969 10.1633 3.69592 10.1736L2.77788 10.2055C2.19936 10.2256 1.72467 9.75179 1.74368 9.17323L1.77674 8.16718C1.78604 7.88386 1.67467 7.60989 1.4703 7.41344L0.749916 6.72091C0.34062 6.32745 0.340619 5.67255 0.749915 5.27909L1.4703 4.58656C1.67467 4.39011 1.78604 4.11614 1.77674 3.83281L1.74368 2.82676C1.72467 2.24821 2.19936 1.77442 2.77788 1.79453L3.69592 1.82644C3.98969 1.83665 4.27308 1.7171 4.47076 1.49954L5.09323 0.814498Z" fill="#4588E5" />
+                    <path d="M7.87907 4.66657L5.2124 7.33324L4.00028 6.12112" fill="none" stroke="#F2EFE5" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span></div>
+                <div class="location">Arcata, California</div>
+              </div>
+            </div>
+
+            <div class="premium-heart ico">
+              <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M15.9909 6.84775C13.3251 3.7312 8.87966 2.89286 5.53959 5.74669C2.19953 8.60051 1.72929 13.372 4.35226 16.7472C6.53309 19.5535 13.133 25.4721 15.2961 27.3878C15.5381 27.6021 15.6591 27.7093 15.8003 27.7514C15.9235 27.7881 16.0583 27.7881 16.1815 27.7514C16.3226 27.7093 16.4436 27.6021 16.6856 27.3878C18.8487 25.4721 25.4486 19.5535 27.6295 16.7472C30.2524 13.372 29.8396 8.57049 26.4421 5.74669C23.0447 2.92288 18.6567 3.7312 15.9909 6.84775Z" fill="none" stroke="#132619A6" stroke-width="2.66667" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="premium-photo" style="background-image:url(assets/017-COLLEGE-CARD-TRANSITION/humboldt-detail-hero.png);background-position:50% 65%">
+            <div class="premium-photo-fade"></div>
+          </div>
+
+          <div class="premium-highlights">
+            <div class="phstat is-status">
+              <div class="ico" style="width:20.4px;height:20.4px">
+                <svg viewBox="0 0 20.4 20.4" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                  <path d="M7.65 9.775L9.35 11.475L13.175 7.65M17 10.2C17 14.3722 12.4491 17.4066 10.7933 18.3726C10.6051 18.4824 10.511 18.5373 10.3782 18.5658C10.2752 18.5879 10.1248 18.5879 10.0218 18.5658C9.88898 18.5373 9.79489 18.4824 9.60671 18.3726C7.95087 17.4066 3.4 14.3722 3.4 10.2V6.13496C3.4 5.45538 3.4 5.11558 3.51115 4.8235C3.60933 4.56547 3.76889 4.33524 3.97601 4.1527C4.21047 3.94607 4.52863 3.82676 5.16494 3.58815L9.72247 1.87907C9.89918 1.81281 9.98754 1.77967 10.0784 1.76654C10.1591 1.75489 10.2409 1.75489 10.3216 1.76654C10.4125 1.77967 10.5008 1.81281 10.6775 1.87907L15.2351 3.58815C15.8714 3.82676 16.1895 3.94607 16.424 4.1527C16.6311 4.33524 16.7907 4.56547 16.8889 4.8235C17 5.11558 17 5.45538 17 6.13496V10.2Z" fill="none" stroke="#227322" stroke-width="1.785" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="col"><div class="k">Status</div><div class="v">Safety</div></div>
+            </div>
+            <div class="phstat">
+              <div class="ico" style="width:20.4px;height:20.4px">
+                <svg viewBox="0 0 20.4 20.4" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                  <path d="M4.25 7.65V14.45M8.075 7.65V14.45M12.325 7.65V14.45M16.15 7.65V14.45M2.55 15.81L2.55 16.49C2.55 16.966 2.55 17.2041 2.64264 17.3859C2.72414 17.5458 2.85417 17.6759 3.01411 17.7574C3.19593 17.85 3.43396 17.85 3.91 17.85H16.49C16.966 17.85 17.2041 17.85 17.3859 17.7574C17.5458 17.6759 17.6759 17.5458 17.7574 17.3859C17.85 17.2041 17.85 16.966 17.85 16.49V15.81C17.85 15.334 17.85 15.0959 17.7574 14.9141C17.6759 14.7542 17.5458 14.6241 17.3859 14.5426C17.2041 14.45 16.966 14.45 16.49 14.45H3.91C3.43396 14.45 3.19593 14.45 3.01411 14.5426C2.85417 14.6241 2.72414 14.7542 2.64264 14.9141C2.55 15.0959 2.55 15.334 2.55 15.81ZM9.90497 2.61556L3.61497 4.01334C3.23497 4.09778 3.04497 4.14001 2.90315 4.24218C2.77805 4.33231 2.67982 4.45476 2.61898 4.59643C2.55 4.75705 2.55 4.95168 2.55 5.34095L2.55 6.29C2.55 6.76604 2.55 7.00407 2.64264 7.18589C2.72414 7.34583 2.85417 7.47586 3.01411 7.55736C3.19593 7.65 3.43396 7.65 3.91 7.65H16.49C16.966 7.65 17.2041 7.65 17.3859 7.55736C17.5458 7.47586 17.6759 7.34583 17.7574 7.18589C17.85 7.00407 17.85 6.76604 17.85 6.29V5.34095C17.85 4.95168 17.85 4.75705 17.781 4.59643C17.7202 4.45476 17.622 4.33231 17.4969 4.24218C17.355 4.14001 17.165 4.09778 16.785 4.01334L10.495 2.61556C10.3849 2.5911 10.3299 2.57886 10.2743 2.57398C10.2248 2.56965 10.1752 2.56965 10.1257 2.57398C10.0701 2.57886 10.0151 2.5911 9.90497 2.61556Z" fill="none" stroke="#132619" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="col"><div class="k">Institution type</div><div class="v">University</div></div>
+            </div>
+            <div class="phstat">
+              <div class="ico" style="width:20.4px;height:20.4px">
+                <svg viewBox="0 0 20.4 20.4" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                  <path d="M5.1 9.35V12.75M15.3 7.65V11.05M14.45 3.4C16.5314 3.4 17.6572 3.71855 18.2173 3.96563C18.2919 3.99853 18.3292 4.01498 18.4368 4.11772C18.5014 4.1793 18.6192 4.35999 18.6495 4.44388C18.7 4.58383 18.7 4.66033 18.7 4.81333V13.9495C18.7 14.7219 18.7 15.1082 18.5842 15.3067C18.4663 15.5086 18.3527 15.6025 18.1322 15.6801C17.9153 15.7564 17.4777 15.6723 16.6023 15.5041C15.9897 15.3864 15.263 15.3 14.45 15.3C11.9 15.3 9.35 17 5.95 17C3.8686 17 2.74284 16.6815 2.1827 16.4344C2.1081 16.4015 2.07081 16.385 1.96316 16.2823C1.89863 16.2207 1.78085 16.04 1.75055 15.9561C1.7 15.8162 1.7 15.7397 1.7 15.5867L1.7 6.45053C1.7 5.67807 1.7 5.29185 1.81584 5.09332C1.93367 4.89138 2.0473 4.7975 2.26785 4.71989C2.48467 4.64359 2.92233 4.72769 3.79765 4.89587C4.41033 5.01359 5.13696 5.1 5.95 5.1C8.5 5.1 11.05 3.4 14.45 3.4ZM12.325 10.2C12.325 11.3736 11.3736 12.325 10.2 12.325C9.0264 12.325 8.075 11.3736 8.075 10.2C8.075 9.0264 9.0264 8.075 10.2 8.075C11.3736 8.075 12.325 9.0264 12.325 10.2Z" fill="none" stroke="#132619" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="col"><div class="k">Avg. cost after aid</div><div class="v">$29,200</div></div>
+            </div>
+            <div class="phstat">
+              <div class="ico" style="width:20.4px;height:20.4px">
+                <svg viewBox="0 0 20.4 20.4" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                  <path d="M17 5.1L7.65 14.45L3.4 10.2" fill="none" stroke="#132619" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="col"><div class="k">Admission rate</div><div class="v">65%</div></div>
+            </div>
+            <div class="phstat">
+              <div class="ico" style="width:20.4px;height:20.4px">
+                <svg viewBox="0 0 20.4 20.4" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%">
+                  <path d="M17 10.625V5.78C17 4.35187 17 3.6378 16.7221 3.09232C16.4776 2.61251 16.0875 2.22241 15.6077 1.97793C15.0622 1.7 14.3481 1.7 12.92 1.7H7.48C6.05187 1.7 5.3378 1.7 4.79232 1.97793C4.31251 2.22241 3.92241 2.61251 3.67793 3.09232C3.4 3.6378 3.4 4.35187 3.4 5.78V14.62C3.4 16.0481 3.4 16.7622 3.67793 17.3077C3.92241 17.7875 4.31251 18.1776 4.79232 18.4221C5.3378 18.7 6.05187 18.7 7.48 18.7H10.2M11.9 9.35H6.8M8.5 12.75H6.8M13.6 5.95H6.8M12.325 16.15L14.025 17.85L17.85 14.025" fill="none" stroke="#132619" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="col"><div class="k">Test policy</div><div class="v">Required</div></div>
+            </div>
+          </div>
+
+          <div class="premium-rule"></div>
+
+          <div class="premium-about">We are a tightly-knit community of faculty, staff, and students committed to addressing California's - and the world's - most pressing challenges. With nearly 6,000 students from across the state and beyond, we offer a unique learning environment rooted in hands-on experience, social responsibility, and sustainability. Our campus is nestled among towering redwood forests, wild rivers, and pristine coastlines - a place where curiosity meets purpose and where nature inspires bold thinking.</div>
+        </div>
+
+      </div>
+    </div>
+
+    <script>
+      /* ======================================================================
+         Three named states — the card's own compact, expanded and premium
+         shapes. More drop in the same way: a `.state` block (with `hidden`
+         set on it by default), a line in `panels`, and a radius in `RADIUS`.
+         See goTo() below for how a transition actually plays out between
+         two arbitrary panels.
+         ====================================================================== */
+      const STATES = ['compact', 'expanded', 'premium'];
+      const RADIUS = { compact: 8, expanded: 12, premium: 12 };
+      // All three states share compact/expanded's 400px width — premium is
+      // just the tallest of the three, not a differently-shaped card — so
+      // WIDTH exists only for goTo()'s general width+height tween, not
+      // because anything here actually changes width.
+      const WIDTH = { compact: 400, expanded: 400, premium: 400 };
+
+      const cardSlot = document.getElementById('cardSlot');
+      const panels = {
+        compact: document.getElementById('stateCompact'),
+        expanded: document.getElementById('stateExpanded'),
+        premium: document.getElementById('statePremium'),
+      };
+      let current = 0;
+      let busy = false;
+
+      /* Instant jump — no tween. Used on load/reset. clearProps wipes any
+         inline position/top/left/width/opacity/scale a transition left
+         behind if it was interrupted mid-flight, so a reset always lands on
+         a clean slate. */
+      function snap(i) {
+        STATES.forEach((key, idx) => {
+          panels[key].hidden = idx !== i;
+          gsap.set(panels[key], { clearProps: 'position,top,left,width,opacity,scale' });
+        });
+        gsap.set(cardSlot, { clearProps: 'height', width: WIDTH[STATES[i]], borderRadius: RADIUS[STATES[i]] });
+        current = i;
+      }
+
+      /* "Fade through", not a cross-dissolve: a true dissolve (both panels
+         opacity-blended for the whole duration) was tried first and looked
+         worse, not better — these cards share no visual anchor (one has a
+         full-bleed photo, one doesn't; text sits in completely different
+         places), so blending their pixels together just produced a muddy
+         double-exposure at the midpoint. Material Design's "fade through"
+         pattern exists for exactly this case: the outgoing panel fades out
+         fast with a slight scale-down, then the incoming panel fades in
+         with a slight scale-up, overlapping only briefly at the tail end of
+         the exit rather than for the whole transition. The scale is what
+         reads as "old thing leaving, new thing arriving" instead of two
+         images smearing together, and the short overlap avoids the blank
+         gap a fully sequential fade-out-then-fade-in had.
+
+         The incoming panel's natural height has to be measured *before* it
+         goes absolute (an absolutely positioned element doesn't size its
+         parent), so that happens first, in normal flow, with the outgoing
+         panel briefly hidden so the two don't double up. Each panel
+         then gets pinned to its own explicit pixel width (rather than
+         stretching edge-to-edge via left/right:0) so the outgoing panel
+         doesn't visibly stretch/reflow as the shell tweens width underneath
+         it — it just sits at its own size while the shrinking/growing shell
+         clips or reveals more of it. */
+      function goTo(next) {
+        if (busy || next === current || !STATES[next]) return gsap.timeline();
+        busy = true;
+
+        const fromKey = STATES[current];
+        const toKey = STATES[next];
+        const fromPanel = panels[fromKey];
+        const toPanel = panels[toKey];
+        const fromWidth = WIDTH[fromKey];
+        const toWidth = WIDTH[toKey];
+
+        const fromHeight = cardSlot.offsetHeight;
+
+        gsap.set(cardSlot, { width: toWidth });
+        fromPanel.hidden = true;
+        toPanel.hidden = false;
+        const toHeight = cardSlot.offsetHeight;
+        fromPanel.hidden = false;
+        gsap.set(cardSlot, { width: fromWidth });
+
+        gsap.set(fromPanel, { position: 'absolute', top: 0, left: 0, width: fromWidth, opacity: 1, scale: 1 });
+        gsap.set(toPanel, { position: 'absolute', top: 0, left: 0, width: toWidth, opacity: 0, scale: 0.97 });
+        gsap.set(cardSlot, { height: fromHeight, width: fromWidth });
+        current = next;
+
+        // The shell's own travel distance sets its pace, rather than a flat
+        // duration for every pair of states — a short height nudge stays
+        // quick, while a bigger jump (like compact's short list row opening
+        // all the way out to premium's full body) gets noticeably more time
+        // so it reads as gliding open rather than snapping to size.
+        const travel = Math.max(Math.abs(toWidth - fromWidth), Math.abs(toHeight - fromHeight));
+        const duration = gsap.utils.clamp(0.5, 0.9, 0.5 + travel / 1200);
+        const outDuration = duration * 0.4;
+
+        const tl = gsap.timeline({
+          onComplete: () => {
+            fromPanel.hidden = true;
+            gsap.set(fromPanel, { clearProps: 'position,top,left,width,opacity,scale' });
+            gsap.set(toPanel, { clearProps: 'position,top,left,width,scale' });
+            gsap.set(cardSlot, { clearProps: 'height' });
+            busy = false;
+            if (toKey === 'premium') autoScrollFeatures();
+          },
+        });
+        tl.to(cardSlot, { height: toHeight, width: toWidth, borderRadius: RADIUS[toKey], duration, ease: 'power3.inOut' }, 0);
+        tl.to(fromPanel, { opacity: 0, scale: 0.97, duration: outDuration, ease: 'power1.in' }, 0);
+
+        if (fromWidth === toWidth) {
+          // Same footprint, as every pair of states is now: a classic
+          // fade-through, incoming panel held back and slower so it
+          // overlaps the tail of the outgoing fade rather than racing it.
+          tl.to(toPanel, { opacity: 1, scale: 1, duration: duration * 0.64, ease: 'power2.out' }, duration * 0.28);
+        } else {
+          // A width change is a container-transform, not a cross-dissolve —
+          // the shell's own widening/narrowing *is* the reveal. Kept for
+          // whenever a future state doesn't share the other three's 400px
+          // (as premium's own predecessor once didn't — see WIDTH above).
+          // The incoming panel only needs to clear its opacity fade
+          // quickly, well before the shell finishes traveling; otherwise
+          // the region beyond the outgoing panel's own width (which has no
+          // outgoing content to blend with) sits part-transparent over
+          // bare white *while also* being spatially uncovered by the
+          // growing clip — two reveals stacked on the same pixels, which
+          // is what read as jank here.
+          tl.to(toPanel, { opacity: 1, scale: 1, duration: Math.min(outDuration, 0.22), ease: 'power1.out' }, 0);
+        }
+        return tl;
+      }
+
+      function step() {
+        goTo((current + 1) % STATES.length);
+      }
+
+      /* premium is self-driving rather than something to manually scroll
+         and click past: once it settles in (goTo()'s onComplete calls this
+         for any arrival at premium — a click same as the scripted demo),
+         the features row scrolls itself end to end, holds a beat, then the
+         card wraps back to compact on its own. If the viewer has already
+         clicked elsewhere by the time that fires, goTo()'s own
+         next===current guard makes the trailing goTo(0) a harmless no-op. */
+      const highlights = panels.premium.querySelector('.premium-highlights');
+      function autoScrollFeatures() {
+        const maxScroll = Math.max(0, highlights.scrollWidth - highlights.clientWidth);
+        gsap.set(highlights, { scrollLeft: 0 });
+        const seq = gsap.timeline();
+        seq.to({}, { duration: 0.6 }); // let the panel settle before anything moves
+        if (maxScroll > 0) seq.to(highlights, { scrollLeft: maxScroll, duration: 1.5, ease: 'power1.inOut' });
+        seq.to({}, { duration: 0.4 }); // linger once fully scrolled
+        seq.call(() => {
+          if (STATES[current] === 'premium') goTo(0);
+        });
+      }
+
+      cardSlot.addEventListener('pointerdown', () => gsap.to(cardSlot, { scale: 0.98, duration: 0.09, ease: 'power2.out' }));
+      cardSlot.addEventListener('pointerup', () => gsap.to(cardSlot, { scale: 1, duration: 0.18, ease: 'power2.out' }));
+      cardSlot.addEventListener('pointerleave', () => gsap.to(cardSlot, { scale: 1, duration: 0.18, ease: 'power2.out' }));
+      cardSlot.addEventListener('click', step);
+
+      function reset() {
+        gsap.killTweensOf([cardSlot, ...Object.values(panels), highlights]);
+        gsap.set(highlights, { scrollLeft: 0 });
+        busy = false;
+        snap(0);
+      }
+
+      /* Same convention as 009's __demoPull / 010's __demoShuffle / 012's
+         __demoGradeChange — individual beats exposed for a hand-written
+         storyboard, plus a play() that chains the whole thing on GSAP's own
+         clock for the offline recorder. */
+      window.__demoCardStates = {
+        reset,
+        goTo,
+        // Only the forward leg needs scripting here — steps through every
+        // registered state once, generalized so a 4th/5th/6th state just
+        // lengthens the loop instead of needing new hardcoded offsets.
+        // Landing on the last one (premium) triggers its own auto-scroll-
+        // then-wrap (autoScrollFeatures(), hooked into goTo()'s
+        // onComplete), so the trip back to compact closes the loop on its
+        // own rather than being scripted here too.
+        play() {
+          reset();
+          const tl = gsap.timeline();
+          const initialDelay = 0.8;
+          const holdBetween = 1.8;
+          const forward = STATES.map((_, i) => i).slice(1);
+          forward.forEach((stateIndex, i) => {
+            tl.call(() => goTo(stateIndex), null, initialDelay + i * holdBetween);
+          });
+          return tl;
+        },
+      };
+
+      window.__recordSettle = function () {
+        window.__demoCardStates.play();
+      };
+
+      reset();
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.4, () => window.__demoCardStates.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

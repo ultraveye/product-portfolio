@@ -1,0 +1,1046 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>College Swipe / Kollegio</title>
+    <meta name="description" content="A Tinder-style college deck — drag a card past the threshold and its verdict washes over it (green “Added to your list”, cream “Not for you”) before it flies off and the next college settles up. Undo pulls the last one back, and the algorithm sheet reads your accumulated taste." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         DEVICE — mobile Safari on a 393pt iPhone.
+
+         Liquid Glass does NOT get its own reserved band the way the OLD
+         docked Safari bar did (and the way this file first built it — a flat
+         64px strip with its own solid fill sitting below the page, which is
+         the "white wall" a viewer sees behind the dock instead of glass).
+         Real Liquid Glass floats directly over whatever the page already has
+         in that spot — its blur needs real pixels to refract — and it ALWAYS
+         wins the stacking order: no page content, modal sheets included, can
+         ever render above native browser chrome. That was tried (raising the
+         sheet's z-index above the dock) and is wrong twice over — it isn't
+         how Safari behaves, and the sheet's own CTA row still needs to be
+         reachable, which a z-index trick doesn't guarantee (real elements
+         still get clipped from view even if painted "on top" of a dock that
+         no longer intercepts clicks).
+
+         The actual fix is what a real page has to do: reserve a safe-area
+         clearance at the very bottom so ITS OWN bottom content — here, the
+         Reka bar, and the sheet's Yes/Not-quite row — never sits underneath
+         where the floating dock lives, the same way a fixed bottom nav on a
+         real site pads itself clear of Safari's own floating bar.
+
+         The Nope/Like action row (redundant with the drag-to-swipe gesture
+         itself) was cut so the deck reads as a regular phone screen instead
+         of an abnormally tall one, and the design height shrank by the 56px
+         it freed. Everything that was anchored against the OLD bottom edge
+         rode up by that same 56px so its own clearance from the dock is
+         unchanged: the Reka bar (top 783 -> 727) and the algorithm sheet
+         (top 316 -> 260, so its Yes/Not-quite CTA row still clears the dock
+         the way it did before — the sheet's height is fixed content, not
+         part of the 848/792 design number, so it has to move explicitly
+         rather than falling out of the resize). `.frame` grows by 50px below
+         the 792px design, so the extra room is a real, continuous stretch of
+         page (same element, same fill) for the dock to float over — not a
+         second, separate strip. `.sf-dock` stays pinned to the device's true
+         bottom edge (`bottom: 12px`); growing the frame is what pushes that
+         position down clear of Reka and the sheet. */
+      .device {
+        width: 393px;
+        height: 889px;           /* 47 status + 842 page (792 design + 50 dock clearance) */
+        border-radius: 48px;
+        overflow: clip;
+        position: relative;
+        background: #F9F7F2;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* iOS status bar. Metrics match the stage harness's own iOS overlay (47px,
+         24px gutters, same time and battery glyphs) so the two can't disagree —
+         leave the panel's status bar set to "off" here, or you get two. */
+      .sf-status { position: relative; height: 47px; background: #F9F7F2; }
+      /* Browser chrome keeps the OS font — real browser UI is not set in the
+         brand face, same reasoning as it keeping its own neutral palette. */
+      .sf-status, .sf-status *, .sf-dock, .sf-dock * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .sf-status .row { display: flex; align-items: center; justify-content: space-between; height: 100%; padding: 0 24px; }
+      .sf-status .time { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; color: #000; }
+      .sf-status .icons { display: flex; align-items: center; gap: 5px; }
+
+      /* Liquid Glass Safari: one floating capsule row, not a docked two-row bar.
+         Back and the ••• menu sit in their own circular glass buttons either
+         side of the address capsule. `position: absolute` here — not a
+         document-flow band — is what makes this an overlay rather than a
+         footer: it sits on the plain page background in the 50px the frame
+         grows by (see .device above), clear of the Reka bar and the sheet
+         above it, with nothing of its own behind it — whatever real page is
+         back there is what the glass shows. z-index 50 puts it above
+         everything in the frame; nothing (the sheet included) ever outranks
+         it, matching how Safari's own chrome actually behaves. */
+      .sf-dock {
+        position: absolute; left: 0; right: 0; bottom: 12px; z-index: 50;
+        display: flex; align-items: center; gap: 10px; padding: 0 32px;
+      }
+      /* Liquid Glass is a lens, not a panel: almost no fill of its own, and
+         what you read as "white" is the page behind it blurred, over-saturated
+         and lifted a little. The fill is kept at 12% purely so the capsule
+         still has an edge on a flat background — any more and it goes back to
+         being a white block sitting on top of the page.
+
+         The four shadows are the material, in order: a bright specular line
+         along the top edge, a dimmer bounce along the bottom, a hairline rim
+         all the way round, and the cast shadow that lifts it off the page. */
+      .sf-glass {
+        background: transparent;
+        -webkit-backdrop-filter: blur(18px) saturate(190%);
+        backdrop-filter: blur(18px) saturate(190%);
+        box-shadow:
+          inset 0 0.5px 0 #FFFFFFD9,
+          inset 0 -0.5px 0 #13261914,
+          inset 0 0 0 0.5px #1326191F,
+          0 6px 16px #13261914,
+          0 1px 3px #13261914;
+      }
+      .sf-round {
+        flex-shrink: 0; width: 44px; height: 44px; border-radius: 90px;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .sf-cap {
+        flex: 1 1 auto; min-width: 0; height: 40px; border-radius: 90px;
+        display: flex; align-items: center; gap: 8px; padding: 0 12px;
+      }
+      .sf-cap .host { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 16px; color: #1C1C1E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sf-cap svg { flex-shrink: 0; display: block; }
+
+      /* ---- Phone artboard — 393x848 matched the source Paper frames 1:1 before
+           the Nope/Like action row was cut and Reka rode up to close the gap
+           (see .device above), which is where the 792 below comes from; every
+           other child keeps its measured position inside that shrunk design.
+           The extra 50 is plain page background, not design content, added
+           purely so the Safari dock has real clearance below the Reka bar and
+           the sheet's CTA row — see .device above.
+           The design's type is Paper's "System Sans-Serif", i.e. SF Pro here,
+           so system-ui reproduces it exactly with no webfont to load.
+           Square-cornered now: the device shell carries the rounding. ---- */
+      .frame {
+        width: 393px;
+        height: 842px;
+        overflow: clip;
+        position: relative;
+        background: #F9F7F2;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* =========================================================================
+         DECK — four cream shells at fixed tilts (the "rest of the pile", static
+         in every source frame) plus the live cards on top of them.
+
+         Every card rotates about its TOP-LEFT corner: Paper exports rotation
+         with transform-origin 0% 0%, and the two swipe frames were measured in
+         that space, so matching it is what makes the held poses land exactly.
+         ========================================================================= */
+      .shell, .card {
+        position: absolute;
+        width: 333.84px;
+        height: 604.96px;
+        border-radius: 7.71874px;
+        border: 0.964842px solid #13261940;
+        overflow: clip;
+        transform-origin: 0% 0%;
+      }
+      .shell { background: #F2EFE5; will-change: transform; }
+      .card  { background: #FFFFFF; left: 29.01px; top: 95.02px; }
+
+      /* The live cards sit in their own layer so the shells stay behind them. */
+      .deck { position: absolute; inset: 0; }
+      .card { will-change: transform, opacity; }
+      .card.is-top { cursor: grab; }
+      .card.is-dragging { cursor: grabbing; }
+
+      /* ---- Card content ---- */
+      .avatar {
+        position: absolute; left: 22.19px; top: 22.19px;
+        width: 61.75px; height: 61.75px;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .avatar i { display: block; flex-shrink: 0; background-position: 50%; }
+
+      .head {
+        position: absolute; left: 22.19px; top: 99.38px; width: 203.58px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 3.86px;
+      }
+      /* Rank and name hug and are allowed to overrun the 203.58px column —
+         that is what the source does for the longer names (San Jose State). */
+      .rank {
+        width: max-content; white-space: pre; flex-shrink: 0;
+        color: #227322; font-size: 11.58px; font-weight: 700;
+        letter-spacing: 0.05em; line-height: 140%; text-transform: uppercase;
+      }
+      .name {
+        width: max-content; white-space: pre; flex-shrink: 0;
+        color: #132619; font-size: 23.16px; font-weight: 700; line-height: 100%;
+      }
+      .place {
+        align-self: stretch; flex-shrink: 0;
+        color: #132619A6; font-size: 15.44px; font-weight: 700; line-height: 120%;
+      }
+
+      /* Three hairlines, all on the same 22.19px lane. */
+      .rule { position: absolute; left: 22.19px; height: 0.964842px; background: #1326194D; }
+      .rule-1 { width: 287.52px; bottom: 421.64px; }
+      .rule-2 { width: 287.04px; bottom: 345.42px; }
+      .rule-3 { width: 287.52px; bottom: 269.20px; }
+
+      /* Stats — two columns on the 23.16 / 202.02 lanes, positioned from the
+         card's bottom edge exactly as the source exports them. */
+      .stat-label {
+        position: absolute; width: max-content;
+        color: #132619A6; font-size: 11.58px; font-weight: 700;
+        letter-spacing: 0.02em; line-height: 125%;
+      }
+      .stat-value {
+        position: absolute; width: max-content;
+        color: #132619; font-size: 30.87px; font-weight: 700;
+        letter-spacing: -0.02em; line-height: 113%;
+      }
+      .stat-value.is-match { color: #227322; }
+      .col-l { left: 23.16px; }
+      .col-r { left: 202.02px; }
+      .row-1-label { bottom: 393.16px; }
+      .row-1-value { bottom: 357.69px; }
+      .row-2-label { bottom: 320.80px; }
+      .row-2-value { bottom: 285.33px; }
+
+      /* ---- Overlap tags ---- */
+      .overlap {
+        position: absolute; left: 22.19px; top: 348.31px; width: 287.52px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 11.58px;
+      }
+      .overlap-head { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; }
+      .overlap-head .t { width: max-content; font-size: 15.44px; font-weight: 700; line-height: 110%; color: #132619; }
+      .overlap-head .n { width: max-content; font-size: 11.58px; font-weight: 700; line-height: 120%; color: #132619A6; }
+      /* Rows are explicit, not wrapped: the source breaks them by meaning
+         (a lone "Hand-on learning" row) and free wrapping would re-pack them. */
+      .tag-row { display: flex; align-items: center; gap: 7.72px; }
+      .tag {
+        display: flex; align-items: center; justify-content: center;
+        padding: 7.72px 11.58px;
+        border-radius: 57.8905px;
+        outline: 0.964842px solid #1326194D; outline-offset: -0.964842px;
+        color: #132619A6; font-size: 13.51px; font-weight: 700; line-height: 120%;
+        white-space: pre;
+      }
+
+      /* =========================================================================
+         VERDICTS — the wash that rides in with the swipe. Both are the source's
+         oklab gradients verbatim: the gradient line runs to 315deg (up-left), so
+         each one is solid at the top-left corner and falls away to the bottom
+         right, letting the card's own data ghost through.
+         ========================================================================= */
+      .verdict {
+        position: absolute; left: -0.98px; top: -0.96px;
+        width: 334px; height: 605px;
+        opacity: 0; will-change: opacity;
+      }
+      .verdict-like {
+        background-image: linear-gradient(in oklab 315.02deg,
+          oklab(48.9% -0.112 0.084 / 25%) 0%,
+          oklab(48.9% -0.112 0.084 / 60%) 15.55%,
+          oklab(48.9% -0.112 0.084) 78.21%);
+      }
+      .verdict-nope {
+        background-image: linear-gradient(in oklab 315.02deg,
+          oklab(100% 0 0 / 10%) 0%,
+          oklab(97.6% .0002 0.007 / 50%) 15.55%,
+          oklab(95.2% -.0007 0.014) 78.21%);
+      }
+      .like-copy {
+        position: absolute; left: 24.18px; top: 24.34px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+      }
+      .like-check {
+        display: flex; align-items: center; justify-content: center; padding: 12px;
+        border-radius: 90px; outline: 2px solid #F2EFE5; outline-offset: -2px;
+      }
+      .like-copy .t { width: 213px; color: #F9F7F2; font-size: 24px; font-weight: 700; line-height: 100%; }
+      /* Right-aligned, hugging the card's own 22.19px gutter. */
+      .nope-copy {
+        position: absolute; right: 22.19px; top: 23.68px;
+        display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+      }
+      .nope-copy .t { width: max-content; color: #132619; font-size: 24px; font-weight: 700; line-height: 100%; }
+      .nope-copy .s { width: max-content; color: #132619A6; font-size: 16px; font-weight: 700; line-height: 110%; }
+
+      /* =========================================================================
+         CHROME — top bar, Reka bar, Undo pill
+         ========================================================================= */
+      .topbar {
+        position: absolute; left: 50%; translate: -50%; top: 20px; width: 361px;
+        display: flex; align-items: center; gap: 8px;
+        z-index: 40;
+      }
+      .icon-btn {
+        flex-shrink: 0; width: 48px; height: 48px;
+        display: flex; align-items: center; justify-content: center; padding: 8px;
+        background: #FFFFFF; border-radius: 90px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+        position: relative;
+      }
+      .icon-btn .ico { width: 24px; height: 24px; position: relative; overflow: clip; display: block; }
+      /* The right-hand button carries two icons and crossfades between them
+         when the algorithm sheet opens. */
+      .icon-btn.is-toggle { cursor: pointer; }
+      .icon-btn.is-toggle .ico { position: absolute; }
+      .title-pill {
+        flex: 1 1 249px; min-width: 0; height: 48px;
+        display: flex; align-items: center; gap: 4px;
+        padding: 4px 12px 4px 8px;
+        background: #FFFFFF; border-radius: 90px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+      }
+      .title-pill .badge { flex-shrink: 0; width: 36px; height: 36px; }
+      .title-pill .t {
+        flex: 1 1 189px; min-width: 0;
+        font-size: 16px; font-weight: 700; line-height: 110%; color: #132619;
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+      }
+
+      .reka {
+        position: absolute; left: 16px; top: 727px; width: 361px; height: 48px;
+        background: #FFFFFF; border: 1px solid #F2EFE5; border-radius: 8px;
+        overflow: clip; z-index: 10;
+      }
+      .reka-copy { position: absolute; left: 45px; top: 9px; width: 262px; display: flex; flex-direction: column; align-items: flex-start; }
+      .reka-copy .k { align-self: stretch; font-size: 10px; font-weight: 700; line-height: 100%; color: #132619A6; }
+      /* One line, clipped — the prompts are longer than the bar, as designed. */
+      .reka-copy .q {
+        align-self: stretch; margin-top: -2px;
+        font-size: 16px; font-weight: 700; line-height: 140%; color: #132619;
+        white-space: pre; overflow: hidden;
+      }
+      .reka-send { position: absolute; left: 321px; top: 8px; width: 30px; height: 30px; border-radius: 4px; background: #2273221A; }
+
+      .undo {
+        position: absolute; left: 50%; translate: -50%; top: 672px;
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        padding: 8px 12px; border-radius: 90px; background: #132619;
+        color: #F9F7F2; font-size: 16px; font-weight: 700; line-height: 110%;
+        cursor: pointer; z-index: 20;
+        will-change: transform, opacity;
+      }
+      .undo .ico { flex-shrink: 0; width: 18px; height: 18px; position: relative; overflow: clip; }
+
+      /* =========================================================================
+         ALGORITHM SHEET — a scrim that is clear at the top (so the bar stays
+         crisp) and opaque cream by two-thirds down, hiding the buttons and the
+         Reka bar outright, plus the sheet itself.
+         ========================================================================= */
+      .scrim {
+        position: absolute; left: -1px; top: 0; width: 393px; height: 100%;
+        background-image: linear-gradient(in oklab 180deg,
+          oklab(100% 0 0 / 0%) 0%,
+          oklab(95.2% -.0007 0.014 / 75%) 33.17%,
+          oklab(95.2% -.0007 0.014) 77.4%);
+        opacity: 0; visibility: hidden; z-index: 30;
+        will-change: opacity;
+      }
+      .sheet {
+        position: absolute; left: 15px; top: 260px; width: 361px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+        padding: 16px; background: #FFFFFF; border-radius: 8px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+        opacity: 0; visibility: hidden; z-index: 35;
+        will-change: transform, opacity;
+      }
+      .sheet-kicker { padding-inline: 8px; color: #F23D97; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; line-height: 140%; text-transform: uppercase; width: max-content; }
+      .sheet-lede { width: 311px; font-size: 24px; font-weight: 700; line-height: 110%; color: #132619; }
+      .sheet-top { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .sheet-mid { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+      .dash { align-self: stretch; flex-shrink: 0; height: 1px; border-top: 1px dashed #1326194D; }
+      .sheet-tags-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .sheet-tags-head .t { width: max-content; font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; }
+      .sheet-tags-head .s { width: max-content; font-size: 12px; font-weight: 700; line-height: 120%; color: #132619A6; }
+      .sheet-row { display: flex; align-items: center; gap: 8px; }
+      .sheet-tag {
+        display: flex; align-items: center; justify-content: center;
+        padding: 8px 12px; border-radius: 60px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+        color: #132619; font-size: 14px; font-weight: 700; line-height: 120%; white-space: pre;
+      }
+      .sheet-ask { align-self: stretch; width: 329px; text-align: center; font-size: 14px; font-weight: 700; line-height: 120%; color: #132619; }
+      .sheet-cta { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 16px; }
+      .sheet-btn {
+        flex: 1 1 156.5px; min-width: 0; height: 40px;
+        display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px;
+        border-radius: 4px; outline: 1px solid #132619; outline-offset: -1px;
+        font-size: 14px; font-weight: 700; line-height: 120%;
+        cursor: pointer;
+      }
+      /* The source file leaves this label #132619 on a #132619 fill, i.e.
+         invisible — lifted to the cream so it actually reads. */
+      .sheet-btn.is-yes { background: #132619; color: #F9F7F2; }
+      .sheet-btn.is-no { color: #132619; }
+    </style>
+  </head>
+  <body>
+    <div class="device" id="device" data-own-status-bar>
+      <!-- ================= iOS STATUS BAR ================= -->
+      <div class="sf-status">
+        <div class="row">
+          <span class="time">9:41</span>
+          <span class="icons">
+            <svg width="18" height="12" viewBox="0 0 18 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="7" width="3" height="5" rx="1" fill="#000"/><rect x="5" y="4.5" width="3" height="7.5" rx="1" fill="#000"/><rect x="10" y="2" width="3" height="10" rx="1" fill="#000"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#000"/></svg>
+            <!-- A real wifi fan. The stage harness draws this slot as a plain
+                 rhombus, which at 12px reads as a black diamond rather than as
+                 wifi; worth pushing back into _stage.js so 011/012 get it too. -->
+            <svg width="17" height="12" viewBox="0 0 17 12" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 4.1a11.2 11.2 0 0 1 14.6 0" stroke="#000" stroke-width="1.9" stroke-linecap="round"/><path d="M3.7 7.1a7.3 7.3 0 0 1 9.2 0" stroke="#000" stroke-width="1.9" stroke-linecap="round"/><path d="M6.5 10.1a3.2 3.2 0 0 1 3.6 0" stroke="#000" stroke-width="1.9" stroke-linecap="round"/></svg>
+            <svg width="25" height="12" viewBox="0 0 25 12" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="21" height="11" rx="3.2" stroke="#000"/><rect x="2" y="2" width="18" height="8" rx="1.8" fill="#000"/><rect x="23" y="3.5" width="1.5" height="5" rx="0.75" fill="#000"/></svg>
+          </span>
+        </div>
+      </div>
+
+    <div class="frame" id="frame">
+      <!-- Four cream shells, tilted exactly as the source pile is. -->
+      <div class="shell" style="left: 50.20px;  top: 84.00px;  rotate: 4deg;"></div>
+      <div class="shell" style="left: 39.67px;  top: 89.38px;  rotate: 2deg;"></div>
+      <div class="shell" style="left: 19.20px;  top: 100.92px; rotate: -2deg;"></div>
+      <div class="shell" style="left: 9.93px;   top: 107.29px; rotate: -4deg;"></div>
+
+      <!-- Live cards are built from the data table below. -->
+      <div class="deck" id="deck"></div>
+
+      <div class="reka">
+        <div class="reka-copy">
+          <div class="k">Ask Reka...</div>
+          <div class="q" id="rekaQ">Why is Cal Poly Humboldt a fit?</div>
+        </div>
+        <svg class="reka-send" viewBox="0 0 30 30" xmlns="http://www.w3.org/2000/svg">
+          <g transform="matrix(1 0 0 1 6 6)">
+            <path transform="matrix(1 0 0 1 3.75 3.75)" d="M5.250 10.500C5.250 10.500 5.250 0.000 5.250 0.000C5.250 0.000 0.000 5.250 0.000 5.250M5.250 0.000C5.250 0.000 10.500 5.250 10.500 5.250" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
+        </svg>
+      </div>
+
+      <div class="undo" id="undo">
+        <div class="ico">
+          <svg viewBox="0 0 14.25 13.5" preserveAspectRatio="none" style="position:absolute; left:8.33333%; top:12.5%; width:79.1667%; height:75%; overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+            <path d="M0.000 0.750C0.000 0.750 0.000 5.250 0.000 5.250C0.000 5.250 1.504 3.201 2.725 1.979C3.947 0.756 5.635 0.000 7.500 0.000C11.228 0.000 14.250 3.022 14.250 6.750C14.250 10.478 11.228 13.500 7.500 13.500C4.423 13.500 1.826 11.441 1.014 8.625M0.000 5.250C0.000 5.250 4.500 5.250 4.500 5.250" vector-effect="non-scaling-stroke" fill="none" stroke="#F9F7F2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        Undo
+      </div>
+
+      <div class="scrim" id="scrim"></div>
+
+      <div class="topbar">
+        <div class="icon-btn">
+          <div class="ico">
+            <svg viewBox="0 0 14 14" style="position:absolute; left:20.8333%; top:20.8333%; width:58.3333%; height:58.3333%; overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+              <path d="M14.000 7.000C14.000 7.000 0.000 7.000 0.000 7.000C0.000 7.000 7.000 14.000 7.000 14.000M0.000 7.000C0.000 7.000 7.000 0.000 7.000 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="title-pill">
+          <svg class="badge" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18.000 0.000L21.960 3.221L27.000 2.412L28.819 7.181L33.588 9.000L32.779 14.040L36.000 18.000L32.779 21.960L33.588 27.000L28.819 28.819L27.000 33.588L21.960 32.779L18.000 36.000L14.040 32.779L9.000 33.588L7.181 28.819L2.412 27.000L3.221 21.960L0.000 18.000L3.221 14.040L2.412 9.000L7.181 7.181L9.000 2.412L14.040 3.221Z" fill="#F23D97" />
+            <path transform="matrix(1 0 0 1 2.25 2.25)" d="M12.036 2.779L11.858 3.889L12.036 2.779ZM12.48 2.66L11.771 1.787L12.48 2.66ZM6.048 6.373L6.449 7.425L6.048 6.373ZM6.373 6.048L7.425 6.449L6.373 6.048ZM2.66 12.48L1.787 11.771L2.66 12.48ZM2.779 12.036L3.889 11.858L2.779 12.036ZM0.289 16.105L-0.584 16.815L0.289 16.105ZM0.289 15.395L-0.584 14.685L0.289 15.395ZM2.779 19.464L1.668 19.285L2.779 19.464ZM2.66 19.02L1.787 19.729L2.66 19.02ZM2.538 23.788L2.137 24.839L2.538 23.788ZM2.183 23.173L1.072 22.995L2.183 23.173ZM6.373 25.452L5.322 25.853L6.373 25.452ZM6.048 25.127L5.647 26.178L6.048 25.127ZM8.327 29.317L8.148 28.207L8.327 29.317ZM7.712 28.962L6.661 29.363L7.712 28.962ZM12.48 28.84L13.19 27.968L12.48 28.84ZM16.105 31.211L16.815 32.084L16.105 31.211ZM15.395 31.211L14.685 32.084L15.395 31.211ZM19.02 28.84L18.31 27.968L19.02 28.84ZM23.788 28.962L24.839 29.363L23.788 28.962ZM23.173 29.317L23.352 28.207L23.173 29.317ZM25.452 25.127L25.853 26.178L25.452 25.127ZM25.127 25.452L26.178 25.853L25.127 25.452ZM29.317 23.173L28.207 23.352L29.317 23.173ZM28.962 23.788L29.363 24.839L28.962 23.788ZM28.84 19.02L27.968 18.31L28.84 19.02ZM28.721 19.464L27.61 19.642L28.721 19.464ZM31.211 15.395L32.084 14.685L31.211 15.395ZM31.211 16.105L32.084 16.815L31.211 16.105ZM28.721 12.036L27.61 11.858L28.721 12.036ZM28.84 12.48L27.968 13.19L28.84 12.48ZM28.962 7.712L29.363 6.661L28.962 7.712ZM25.127 6.048L26.178 5.647L25.127 6.048ZM23.173 2.183L22.995 1.072L23.173 2.183ZM19.02 2.66L19.729 1.787L19.02 2.66ZM19.464 2.779L19.285 1.668L19.464 2.779ZM16.105 0.289L16.815 -0.584L16.105 0.289ZM15.395 0.289L14.685 -0.584L15.395 0.289ZM16.105 0.289L15.395 1.161L18.31 3.532L19.02 2.66L19.729 1.787L16.815 -0.584L16.105 0.289ZM19.464 2.779L19.642 3.889L23.352 3.293L23.173 2.183L22.995 1.072L19.285 1.668L19.464 2.779ZM23.788 2.538L22.737 2.938L24.076 6.449L25.127 6.048L26.178 5.647L24.839 2.137L23.788 2.538ZM25.452 6.373L25.051 7.425L28.561 8.763L28.962 7.712L29.363 6.661L25.853 5.322L25.452 6.373ZM29.317 8.327L28.207 8.148L27.61 11.858L28.721 12.036L29.832 12.215L30.428 8.505L29.317 8.327ZM28.84 12.48L27.968 13.19L30.338 16.105L31.211 15.395L32.084 14.685L29.713 11.771L28.84 12.48ZM31.211 16.105L30.338 15.395L27.968 18.31L28.84 19.02L29.713 19.729L32.084 16.815L31.211 16.105ZM28.721 19.464L27.61 19.642L28.207 23.352L29.317 23.173L30.428 22.995L29.832 19.285L28.721 19.464ZM28.962 23.788L28.561 22.737L25.051 24.076L25.452 25.127L25.853 26.178L29.363 24.839L28.962 23.788ZM25.127 25.452L24.076 25.051L22.737 28.561L23.788 28.962L24.839 29.363L26.178 25.853L25.127 25.452ZM23.173 29.317L23.352 28.207L19.642 27.61L19.464 28.721L19.285 29.832L22.995 30.428L23.173 29.317ZM19.02 28.84L18.31 27.968L15.395 30.338L16.105 31.211L16.815 32.084L19.729 29.713L19.02 28.84ZM15.395 31.211L16.105 30.338L13.19 27.968L12.48 28.84L11.771 29.713L14.685 32.084L15.395 31.211ZM12.036 28.721L11.858 27.61L8.148 28.207L8.327 29.317L8.505 30.428L12.215 29.832L12.036 28.721ZM7.712 28.962L8.763 28.561L7.425 25.051L6.373 25.452L5.322 25.853L6.661 29.363L7.712 28.962ZM6.048 25.127L6.449 24.076L2.938 22.737L2.538 23.788L2.137 24.839L5.647 26.178L6.048 25.127ZM2.183 23.173L3.293 23.352L3.889 19.642L2.779 19.464L1.668 19.285L1.072 22.995L2.183 23.173ZM2.66 19.02L3.532 18.31L1.161 15.395L0.289 16.105L-0.584 16.815L1.787 19.729L2.66 19.02ZM0.289 15.395L1.161 16.105L3.532 13.19L2.66 12.48L1.787 11.771L-0.584 14.685L0.289 15.395ZM2.779 12.036L3.889 11.858L3.293 8.148L2.183 8.327L1.072 8.505L1.668 12.215L2.779 12.036ZM2.538 7.712L2.938 8.763L6.449 7.425L6.048 6.373L5.647 5.322L2.137 6.661L2.538 7.712ZM6.373 6.048L7.425 6.449L8.763 2.938L7.712 2.538L6.661 2.137L5.322 5.647L6.373 6.048ZM8.327 2.183L8.148 3.293L11.858 3.889L12.036 2.779L12.215 1.668L8.505 1.072L8.327 2.183ZM12.48 2.66L13.19 3.532L16.105 1.161L15.395 0.289L14.685 -0.584L11.771 1.787L12.48 2.66ZM12.036 2.779L11.858 3.889C12.333 3.966 12.817 3.836 13.19 3.532L12.48 2.66L11.771 1.787C11.895 1.686 12.056 1.643 12.215 1.668L12.036 2.779ZM7.712 2.538L8.763 2.938C8.668 3.188 8.411 3.336 8.148 3.293L8.327 2.183L8.505 1.072C7.716 0.945 6.946 1.39 6.661 2.137L7.712 2.538ZM6.048 6.373L6.449 7.425C6.898 7.253 7.253 6.898 7.425 6.449L6.373 6.048L5.322 5.647C5.379 5.498 5.498 5.379 5.647 5.322L6.048 6.373ZM2.183 8.327L3.293 8.148C3.336 8.411 3.188 8.668 2.938 8.763L2.538 7.712L2.137 6.661C1.39 6.946 0.945 7.716 1.072 8.505L2.183 8.327ZM2.66 12.48L3.532 13.19C3.836 12.817 3.966 12.333 3.889 11.858L2.779 12.036L1.668 12.215C1.643 12.056 1.686 11.895 1.787 11.771L2.66 12.48ZM0.289 16.105L1.161 15.395C1.33 15.602 1.33 15.898 1.161 16.105L0.289 15.395L-0.584 14.685C-1.089 15.305 -1.089 16.195 -0.584 16.815L0.289 16.105ZM2.779 19.464L3.889 19.642C3.966 19.167 3.836 18.683 3.532 18.31L2.66 19.02L1.787 19.729C1.686 19.605 1.643 19.444 1.668 19.285L2.779 19.464ZM2.538 23.788L2.938 22.737C3.188 22.832 3.336 23.088 3.293 23.352L2.183 23.173L1.072 22.995C0.945 23.784 1.39 24.554 2.137 24.839L2.538 23.788ZM6.373 25.452L7.425 25.051C7.253 24.602 6.898 24.247 6.449 24.076L6.048 25.127L5.647 26.178C5.498 26.121 5.379 26.002 5.322 25.853L6.373 25.452ZM8.327 29.317L8.148 28.207C8.411 28.164 8.668 28.313 8.763 28.561L7.712 28.962L6.661 29.363C6.946 30.11 7.716 30.555 8.505 30.428L8.327 29.317ZM12.48 28.84L13.19 27.968C12.817 27.664 12.333 27.534 11.858 27.61L12.036 28.721L12.215 29.832C12.056 29.858 11.895 29.814 11.771 29.713L12.48 28.84ZM16.105 31.211L15.395 30.338C15.602 30.17 15.898 30.17 16.105 30.338L15.395 31.211L14.685 32.084C15.305 32.589 16.195 32.589 16.815 32.084L16.105 31.211ZM19.464 28.721L19.642 27.61C19.167 27.534 18.683 27.664 18.31 27.968L19.02 28.84L19.729 29.713C19.605 29.814 19.444 29.858 19.285 29.832L19.464 28.721ZM23.788 28.962L22.737 28.561C22.832 28.313 23.088 28.164 23.352 28.207L23.173 29.317L22.995 30.428C23.784 30.555 24.554 30.11 24.839 29.363L23.788 28.962ZM25.452 25.127L25.051 24.076C24.602 24.247 24.247 24.602 24.076 25.051L25.127 25.452L26.178 25.853C26.121 26.002 26.002 26.121 25.853 26.178L25.452 25.127ZM29.317 23.173L28.207 23.352C28.164 23.088 28.313 22.832 28.561 22.737L28.962 23.788L29.363 24.839C30.11 24.554 30.555 23.784 30.428 22.995L29.317 23.173ZM28.84 19.02L27.968 18.31C27.664 18.683 27.534 19.167 27.61 19.642L28.721 19.464L29.832 19.285C29.858 19.444 29.814 19.605 29.713 19.729L28.84 19.02ZM31.211 15.395L30.338 16.105C30.17 15.898 30.17 15.602 30.338 15.395L31.211 16.105L32.084 16.815C32.589 16.195 32.589 15.305 32.084 14.685L31.211 15.395ZM28.721 12.036L27.61 11.858C27.534 12.333 27.664 12.817 27.968 13.19L28.84 12.48L29.713 11.771C29.814 11.895 29.858 12.056 29.832 12.215L28.721 12.036ZM28.962 7.712L28.561 8.763C28.313 8.668 28.164 8.411 28.207 8.148L29.317 8.327L30.428 8.505C30.555 7.716 30.11 6.946 29.363 6.661L28.962 7.712ZM25.127 6.048L24.076 6.449C24.247 6.898 24.602 7.253 25.051 7.425L25.452 6.373L25.853 5.322C26.002 5.379 26.121 5.498 26.178 5.647L25.127 6.048ZM23.173 2.183L23.352 3.293C23.088 3.336 22.832 3.188 22.737 2.938L23.788 2.538L24.839 2.137C24.554 1.39 23.784 0.945 22.995 1.072L23.173 2.183ZM19.02 2.66L18.31 3.532C18.683 3.836 19.167 3.966 19.642 3.889L19.464 2.779L19.285 1.668C19.444 1.643 19.605 1.686 19.729 1.787L19.02 2.66ZM16.105 0.289L16.815 -0.584C16.195 -1.089 15.305 -1.089 14.685 -0.584L15.395 0.289L16.105 1.161C15.898 1.33 15.602 1.33 15.395 1.161L16.105 0.289Z" fill-rule="nonzero" fill="#F2EFE5" />
+            <g transform="matrix(1 0 0 1 9 9)">
+              <path transform="matrix(1 0 0 1 2.25 2.268)" d="M13.500 11.682C13.500 11.682 13.500 12.282 13.500 12.282C13.500 12.702 13.500 12.912 13.418 13.072C13.346 13.213 13.232 13.328 13.090 13.400C12.930 13.482 12.720 13.482 12.300 13.482C12.300 13.482 1.200 13.482 1.200 13.482C0.780 13.482 0.570 13.482 0.410 13.400C0.268 13.328 0.154 13.213 0.082 13.072C-0.000 12.912 -0.000 12.702 0.000 12.282C0.000 12.282 0.000 11.682 0.000 11.682C0.000 11.262 0.000 11.052 0.082 10.891C0.154 10.750 0.268 10.635 0.410 10.563C0.570 10.482 0.780 10.482 1.200 10.482C1.200 10.482 12.300 10.482 12.300 10.482C12.720 10.482 12.930 10.482 13.090 10.563C13.232 10.635 13.346 10.750 13.418 10.891C13.500 11.052 13.500 11.262 13.500 11.682ZM13.500 2.444C13.500 2.444 13.500 3.282 13.500 3.282C13.500 3.702 13.500 3.912 13.418 4.072C13.346 4.213 13.232 4.328 13.090 4.400C12.930 4.482 12.720 4.482 12.300 4.482C12.300 4.482 1.200 4.482 1.200 4.482C0.780 4.482 0.570 4.482 0.410 4.400C0.268 4.328 0.154 4.213 0.082 4.072C-0.000 3.912 -0.000 3.702 0.000 3.282C0.000 3.282 0.000 2.444 0.000 2.444C0.000 2.101 0.000 1.929 0.061 1.787C0.115 1.662 0.201 1.554 0.312 1.475C0.437 1.385 0.604 1.347 0.940 1.273C0.940 1.273 6.490 0.040 6.490 0.040C6.587 0.018 6.635 0.007 6.684 0.003C6.728 -0.001 6.772 -0.001 6.816 0.003C6.865 0.007 6.913 0.018 7.010 0.040C7.010 0.040 12.560 1.273 12.560 1.273C12.896 1.347 13.063 1.385 13.188 1.475C13.299 1.554 13.385 1.662 13.439 1.787C13.500 1.929 13.500 2.101 13.500 2.444ZM1.500 4.482C1.500 4.482 1.500 10.482 1.500 10.482M4.875 4.482C4.875 4.482 4.875 10.482 4.875 10.482M8.625 4.482C8.625 4.482 8.625 10.482 8.625 10.482M12.000 4.482C12.000 4.482 12.000 10.482 12.000 10.482" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </g>
+          </svg>
+          <div class="t">Colleges that fit you best</div>
+        </div>
+
+        <!-- Saved-colleges button; becomes the sheet's close button. -->
+        <div class="icon-btn is-toggle" id="algoBtn">
+          <div class="ico" id="icoHearts">
+            <svg viewBox="0 0 24 24" style="position:absolute; left:0; top:0; width:24px; height:24px; overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+              <path transform="matrix(1 0 0 1 3 8)" d="M0.000 0.000C0.000 0.000 10.000 0.000 10.000 0.000M8.000 8.000C8.000 8.000 18.000 8.000 18.000 8.000" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              <path transform="matrix(1 0 0 1 13 4)" d="M4.483 0.958C3.586 -0.090 2.090 -0.372 0.967 0.588C-0.157 1.548 -0.315 3.153 0.567 4.289C1.301 5.233 3.521 7.224 4.249 7.868C4.330 7.941 4.371 7.977 4.419 7.991C4.460 8.003 4.505 8.003 4.547 7.991C4.594 7.977 4.635 7.941 4.716 7.868C5.444 7.224 7.665 5.233 8.398 4.289C9.281 3.153 9.142 1.538 7.999 0.588C6.856 -0.362 5.380 -0.090 4.483 0.958Z" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              <path transform="matrix(1 0 0 1 2 12)" d="M4.483 0.958C3.586 -0.090 2.090 -0.372 0.967 0.588C-0.157 1.548 -0.315 3.153 0.567 4.289C1.301 5.233 3.521 7.224 4.249 7.868C4.330 7.941 4.371 7.977 4.419 7.991C4.460 8.003 4.505 8.003 4.547 7.991C4.594 7.977 4.635 7.941 4.716 7.868C5.444 7.224 7.665 5.233 8.398 4.289C9.281 3.153 9.142 1.538 7.999 0.588C6.856 -0.362 5.380 -0.090 4.483 0.958Z" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div class="ico" id="icoClose" style="opacity:0">
+            <svg viewBox="0 0 10 10" style="position:absolute; left:29.1667%; top:29.1667%; width:41.6667%; height:41.6667%; overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+              <path d="M10.000 0.000C10.000 0.000 0.000 10.000 0.000 10.000M0.000 0.000C0.000 0.000 10.000 10.000 10.000 10.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F9F7F2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet" id="sheet">
+        <div class="sheet-top">
+          <div class="sheet-kicker">Your algorithm</div>
+          <div class="sheet-lede">You're drawn to affordable colleges with strong Engineering programs, around $20K-30K, mostly on the West coast.</div>
+        </div>
+        <div class="sheet-mid">
+          <div class="dash"></div>
+          <div class="sheet-tags-head">
+            <div class="t">Your tags</div>
+            <div class="s">What we've noticed about you</div>
+          </div>
+          <div class="sheet-row"><div class="sheet-tag">California</div><div class="sheet-tag">West Coast</div><div class="sheet-tag">Urban campus</div></div>
+          <div class="sheet-row"><div class="sheet-tag">Engineering</div><div class="sheet-tag">Under $30K</div></div>
+          <div class="sheet-row"><div class="sheet-tag">Public school</div><div class="sheet-tag">Hand-on learning</div></div>
+          <div class="sheet-row"><div class="sheet-tag">Leadership</div><div class="sheet-tag">Football</div><div class="sheet-tag">Debate</div></div>
+          <div class="dash"></div>
+        </div>
+        <div class="sheet-ask">Does this feel like you?</div>
+        <div class="sheet-cta">
+          <div class="sheet-btn is-yes">👍 Yes</div>
+          <div class="sheet-btn is-no">👎 Not quite</div>
+        </div>
+      </div>
+    </div>
+
+      <!-- ================= SAFARI =================
+           A floating overlay pinned to the DEVICE, not the end of the frame's
+           document flow — it sits on top of the frame's own bottom edge (the
+           tail of the Reka bar and the margin below it), the way Liquid Glass
+           actually floats over live content rather than a reserved footer. -->
+      <div class="sf-dock">
+        <div class="sf-round sf-glass">
+          <svg width="12" height="21" viewBox="0 0 12 21" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 1.5 2 10.5l8 9" stroke="#1C1C1E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+
+        <div class="sf-cap sf-glass">
+          <!-- Reader / page-settings glyph, the slot the old aA button had -->
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2.2" y="3.6" width="15.6" height="10.4" rx="2.4" stroke="#1C1C1E" stroke-width="1.5"/><path d="M5.6 17.4h4.2" stroke="#1C1C1E" stroke-width="1.5" stroke-linecap="round"/><path d="M5.4 7h6.4M5.4 10.4h4.2" stroke="#1C1C1E" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <div class="host">kollegio.com</div>
+          <svg width="19" height="19" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6" stroke="#1C1C1E" stroke-width="1.7" stroke-linecap="round"/><path d="M16.6 2.4v3.6h-3.6" stroke="#1C1C1E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+
+        <div class="sf-round sf-glass">
+          <svg width="20" height="6" viewBox="0 0 20 6" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="3" cy="3" r="2.1" fill="#1C1C1E"/><circle cx="10" cy="3" r="2.1" fill="#1C1C1E"/><circle cx="17" cy="3" r="2.1" fill="#1C1C1E"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ======================================================================
+         DATA — one entry per college, in deck order.
+         `logo` carries its own box because each crest is a different shape in
+         the source (Brown is contained, the other two cover).
+         ====================================================================== */
+      const COLLEGES = [
+        {
+          logo: 'width:61.75px;height:61.75px;background-size:cover;background-image:url(assets/013-COLLEGE-SWIPE/cal-poly-humboldt.png)',
+          rank: '#13 Best Colleges for Cost',
+          name: 'Cal Poly Humboldt',
+          place: 'Humboldt, CA',
+          acceptance: '65%', match: '78%', type: 'University', cost: '$23,150',
+          count: '8 out of 14 tags',
+          tags: [['California', 'West Coast'], ['Engineering', 'Under $30K'], ['Hand-on learning'], ['Leadership', 'Football', 'Debate']],
+        },
+        {
+          logo: 'width:54.89px;height:54.89px;background-size:contain;background-repeat:no-repeat;background-image:url(assets/013-COLLEGE-SWIPE/brown.png)',
+          rank: '#4 Best Colleges for Engineering',
+          name: 'Brown University',
+          place: 'Providence, RI',
+          acceptance: '8%', match: '32%', type: 'University', cost: '$9,872',
+          count: '6 out of 14 tags',
+          tags: [['Engineering', 'Under $30K'], ['Public school', 'Prestige'], ['Leadership', 'Debate']],
+        },
+        {
+          logo: 'width:66.04px;height:55.22px;background-size:cover;background-image:url(assets/013-COLLEGE-SWIPE/san-jose-state.png)',
+          rank: '#19 Best Colleges in California',
+          name: 'San Jose State University',
+          place: 'San Jose, CA',
+          acceptance: '24%', match: '64%', type: 'University', cost: '$29,122',
+          count: '9 out of 14 tags',
+          tags: [['California', 'West Coast'], ['Engineering', 'Under $30K'], ['Public school', 'Urban campus'], ['Leadership', 'Football', 'Debate']],
+        },
+      ];
+
+      const CHECK_SVG =
+        '<div class="ico" style="width:24px;height:24px;position:relative;overflow:clip">' +
+        '<svg viewBox="0 0 16 11" style="position:absolute;left:16.6667%;top:25%;width:66.6667%;height:45.8333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M16.000 0.000C16.000 0.000 5.000 11.000 5.000 11.000C5.000 11.000 0.000 6.000 0.000 6.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></div>';
+
+      function cardHTML(c) {
+        const tags = c.tags
+          .map((row) => '<div class="tag-row">' + row.map((t) => '<div class="tag">' + t + '</div>').join('') + '</div>')
+          .join('');
+        return (
+          '<div class="avatar"><i style="' + c.logo + '"></i></div>' +
+          '<div class="head">' +
+            '<div class="rank">' + c.rank + '</div>' +
+            '<div class="name">' + c.name + '</div>' +
+            '<div class="place">' + c.place + '</div>' +
+          '</div>' +
+          '<div class="rule rule-1"></div><div class="rule rule-2"></div><div class="rule rule-3"></div>' +
+          '<div class="stat-label col-l row-1-label">Acceptance rate</div>' +
+          '<div class="stat-value col-l row-1-value">' + c.acceptance + '</div>' +
+          '<div class="stat-label col-r row-1-label">Overall match</div>' +
+          '<div class="stat-value col-r row-1-value is-match">' + c.match + '</div>' +
+          '<div class="stat-label col-l row-2-label">Institution type</div>' +
+          '<div class="stat-value col-l row-2-value">' + c.type + '</div>' +
+          '<div class="stat-label col-r row-2-label">Avg. Cost after Aid</div>' +
+          '<div class="stat-value col-r row-2-value">' + c.cost + '</div>' +
+          '<div class="overlap">' +
+            '<div class="overlap-head"><div class="t">Where you overlap</div><div class="n">' + c.count + '</div></div>' +
+            tags +
+          '</div>' +
+          '<div class="verdict verdict-like"><div class="like-copy">' +
+            '<div class="like-check">' + CHECK_SVG + '</div>' +
+            '<div class="t">Added to your list</div>' +
+          '</div></div>' +
+          '<div class="verdict verdict-nope"><div class="nope-copy">' +
+            '<div class="t">Not for you</div>' +
+            '<div class="s">We\'ll show you fewer like this</div>' +
+          '</div></div>'
+        );
+      }
+
+      /* ======================================================================
+         SETUP
+         ====================================================================== */
+      const deck = document.getElementById('deck');
+      const shells = gsap.utils.toArray('.shell');
+      /* Each shell's own designed tilt (4, 2, -2, -4deg from the markup),
+         captured before GSAP touches them. Both reset() and settleShells()
+         below used to treat 0deg as the resting baseline for every shell —
+         overwriting these tilts back to flat the instant either one ran,
+         which is most of the time (every commit calls settleShells(), and
+         every load/replay calls reset()). Restoring the actual fan means
+         reading it back to THIS, never hardcoding 0. */
+      const shellBaseRotate = shells.map((s) => parseFloat(s.style.rotate) || 0);
+      const rekaQ = document.getElementById('rekaQ');
+      const undoPill = document.getElementById('undo');
+      const scrim = document.getElementById('scrim');
+      const sheet = document.getElementById('sheet');
+      const algoBtn = document.getElementById('algoBtn');
+      const icoHearts = document.getElementById('icoHearts');
+      const icoClose = document.getElementById('icoClose');
+
+      /* Where a committed card ends up, measured against the resting card
+         (left 29.01, top 95.02, 0deg) in its own top-left rotation space.
+         Both directions fall DOWN and only tip a little further than the
+         card's drag tilt caps out at — a heavy card tips off an edge, it
+         doesn't lift away or spin. The x values are deliberately far: the
+         card rotates about its top-left, which swings the opposite bottom
+         corner back toward the middle of the frame, so it has to travel well
+         past the edge to actually be gone. That is what lets the exit run
+         with no opacity fade at all — a card that dissolves reads as
+         weightless. (Earlier builds routed every commit through a fixed
+         "held" verdict pose first — the design's own two swipe frames — with
+         a pause there before the fall. That read as the card rotating in
+         place and then moving, so it was dropped in favour of one continuous
+         swipe straight to this exit; see commit() below.) */
+      const EXIT = {
+        like: { x: 620, y: 150, rot: 15 },
+        nope: { x: -620, y: 150, rot: -13 },
+      };
+
+      const THRESHOLD = 88;   // px of travel that commits the swipe
+      const ROT_PER_PX = 0.075; // drag tilt, tuned so ~THRESHOLD lands on the held pose
+      const ROT_MAX = 16;     // drag tilt ceiling — a heavy card resists spinning
+      const DRAG_SAG = 0.06;  // px of dip per px pulled sideways (mass hanging)
+      /* The next card's resting pose is not an arbitrary small offset — it is
+         the frontmost shell's own geometry (left: 50.20, top: 84.00, rotate:
+         4deg), expressed as a transform from the card's base position (left:
+         29.01, top: 95.02). The four static shells fan out at different
+         offsets and alternating rotation to read as "the rest of the pile" —
+         a live card centered and merely scaled down (the previous approach)
+         is a different visual language, so the two layers didn't read as one
+         stack. Landing the live next-card exactly on shell #1 makes the
+         hand-off seamless: what looks like the top of the pile IS that card,
+         not a second, different-looking layer sitting slightly off from it. */
+      const NEXT = { x: 50.2 - 29.01, y: 84.0 - 95.02, rotation: 4 };
+
+      /* Tempo. Every duration and timeline offset below is written at its
+         original value and passed through d(), so the whole piece re-times from
+         this one number — the relative rhythm between beats is preserved.
+         1 = the first pacing; lower is quicker. */
+      const TEMPO = 0.8;
+      const d = (sec) => +(sec * TEMPO).toFixed(3);
+
+      let cards = [];         // live card elements, last entry = top of deck
+      let index = 0;          // next college to deal
+      let history = [];       // { el, dir } for Undo
+      let busy = false;
+      let sheetOpen = false;
+
+      function makeCard(college) {
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.innerHTML = cardHTML(college);
+        el.__like = el.querySelector('.verdict-like');
+        el.__nope = el.querySelector('.verdict-nope');
+        el.__college = college;
+        return el;
+      }
+
+      /* Two cards are mounted at a time: the one you can grab, and the one
+         waiting underneath at the NEXT pose (see above) — sitting exactly
+         where the frontmost shell sits, so it reads as part of the same
+         pile, not a separate hidden layer. */
+      function mount() {
+        while (cards.length < 2 && index < COLLEGES.length) {
+          const el = makeCard(COLLEGES[index++]);
+          deck.insertBefore(el, deck.firstChild); // new cards go UNDER
+          cards.unshift(el);
+          gsap.set(el, { x: NEXT.x, y: NEXT.y, rotation: NEXT.rotation, scale: 1, opacity: 1 });
+        }
+        restack();
+      }
+
+      function restack() {
+        cards.forEach((el, i) => {
+          const top = i === cards.length - 1;
+          el.classList.toggle('is-top', top);
+          if (top) gsap.set(el, { x: 0, y: 0, rotation: 0, scale: 1 });
+        });
+      }
+
+      function topCard() { return cards[cards.length - 1] || null; }
+
+      function askFor(el) {
+        return el ? 'Why is ' + el.__college.name + ' a fit?' : 'Show me more like these';
+      }
+
+      /* Reka's prompt swaps with a short lift-and-fade rather than snapping. */
+      function setAsk(text) {
+        if (rekaQ.textContent === text) return;
+        gsap.timeline()
+          .to(rekaQ, { y: -6, opacity: 0, duration: d(0.16), ease: 'power2.in' })
+          .add(() => { rekaQ.textContent = text; })
+          .fromTo(rekaQ, { y: 6, opacity: 0 }, { y: 0, opacity: 1, duration: d(0.24), ease: 'power2.out' });
+      }
+
+      /* A card leaving is a card lifting off the pile — the shells get a small
+         settle so the stack reads as physical, then return to the designed
+         pose. The nudge is relative ('+=' / '-=') to each shell's OWN tilt,
+         not an absolute value — an absolute one, however small, replaces the
+         fan with whatever number is written here, which is what previously
+         flattened every shell to ~0deg on the very first swipe. */
+      function settleShells() {
+        shells.forEach((s, i) => {
+          const nudge = i % 2 ? -0.45 : 0.45;
+          gsap.timeline()
+            .to(s, { y: 2.2, rotate: '+=' + nudge, duration: d(0.13), ease: 'power2.in', delay: d(i * 0.035) })
+            .to(s, { y: 0, rotate: '-=' + nudge, duration: d(0.75), ease: 'power3.out' });
+        });
+      }
+
+      function showUndo(show) {
+        gsap.to(undoPill, {
+          opacity: show ? 1 : 0,
+          scale: show ? 1 : 0.9,
+          duration: show ? d(0.34) : d(0.2),
+          ease: show ? 'back.out(2)' : 'power2.in',
+          pointerEvents: show ? 'auto' : 'none',
+        });
+      }
+
+      /* ======================================================================
+         SWIPE
+         ====================================================================== */
+      function commit(dir, opts) {
+        const el = topCard();
+        if (!el || busy) return null;
+        const fromDrag = opts && opts.fromDrag;
+        busy = true;
+
+        const exit = EXIT[dir];
+        const overlay = dir === 'like' ? el.__like : el.__nope;
+        const next = cards[cards.length - 2] || null;
+
+        cards.pop();
+        history.push({ el, dir });
+        el.classList.remove('is-top', 'is-dragging');
+
+        const tl = gsap.timeline({
+          onComplete: () => {
+            busy = false;
+            mount();
+            setAsk(askFor(topCard()));
+          },
+        });
+
+        const sign = dir === 'like' ? 1 : -1;
+
+        /* ONE continuous swipe out — for a dragged release AND for a driven
+           (autoplay / recorder / any programmatic) commit. There used to be a
+           "hold" stage the driven path travelled to and paused at, then a
+           "sag" stage that was almost pure rotation with barely any
+           translation — which is a rotate, THEN move, exactly what read as
+           unnatural. Neither stage exists now: the card starts moving toward
+           its exit the instant commit() is called, on every path.
+
+           x and rotation are set in the SAME tween, not two tweens that merely
+           share an ease name — that guarantees one eased progress curve
+           drives both, so they cannot drift apart into "finishes rotating,
+           then translates." y runs its own gravity-style curve underneath, so
+           the path still arcs instead of drawing a straight diagonal.
+
+           A thrown card (fromDrag) keeps tipping the way the hand was already
+           turning it — rotation is relative to wherever it already is. A
+           driven commit has no hand behind it, so it rotates straight to the
+           measured exit angle instead, over a slightly longer span — long
+           enough for someone watching the page's own preview to actually see
+           it happen. */
+        const rotate = fromDrag ? { rotation: '+=' + 5 * sign } : { rotation: exit.rot };
+        const flight = fromDrag ? d(0.42) : d(0.62);
+        const wash = fromDrag ? d(0.14) : d(0.22);
+
+        tl.to(overlay, { opacity: 1, duration: wash, ease: 'power1.out' }, 0)
+          .to(el, { x: exit.x, ...rotate, duration: flight, ease: 'power1.in' }, 0)
+          .to(el, { y: exit.y, duration: flight, ease: 'power2.in' }, 0)
+          .add(() => { el.remove(); }, flight);
+
+        // The card underneath rises out of the NEXT pose — unfanning back to
+        // flat (x, y AND rotation, not just scale) — and settles into the
+        // slot the departing card vacated.
+        if (next) {
+          tl.to(next, { x: 0, y: 0, rotation: 0, scale: 1, duration: d(0.52), ease: 'power2.out' }, d(0.04));
+        }
+        // The pile takes the weight the moment the card actually leaves.
+        tl.add(settleShells, d(0.02));
+
+        if (history.length === 1) tl.add(() => showUndo(true), d(0.1));
+        return tl;
+      }
+
+      function undo() {
+        if (busy || !history.length) return;
+        const { el, dir } = history.pop();
+        busy = true;
+
+        const overlay = dir === 'like' ? el.__like : el.__nope;
+        const demoted = topCard();
+
+        deck.appendChild(el);       // back on top
+        cards.push(el);
+        restack();
+        gsap.set(el, { x: EXIT[dir].x, y: EXIT[dir].y, rotation: EXIT[dir].rot, opacity: 1, scale: 1 });
+        gsap.set(overlay, { opacity: 1 });
+
+        const tl = gsap.timeline({ onComplete: () => { busy = false; } });
+        tl.to(el, { x: 0, y: 0, rotation: 0, duration: d(0.68), ease: 'power3.out' }, 0)
+          .to(overlay, { opacity: 0, duration: d(0.34), ease: 'power2.in' }, d(0.16));
+        // The card it displaces is pressed back into the NEXT pose — fanned
+        // out onto shell #1's position again, the same as a freshly mounted
+        // waiting card.
+        if (demoted) tl.to(demoted, { x: NEXT.x, y: NEXT.y, rotation: NEXT.rotation, scale: 1, duration: d(0.45), ease: 'power2.inOut' }, 0);
+        tl.add(() => setAsk(askFor(el)), 0.1);
+        if (!history.length) tl.add(() => showUndo(false), 0.1);
+
+        // Anything already dealt past this point is stale — re-deal from here.
+        index = COLLEGES.indexOf(el.__college) + 1;
+        return tl;
+      }
+
+      /* ---- Pointer drag. Raw pointer events rather than Draggable: the card
+           rotates about its top-left like the source poses do, and the offline
+           recorder drives the demo hooks below instead of synthesising input. ---- */
+      let drag = null;
+
+      function onDown(e) {
+        if (busy || sheetOpen) return;
+        const el = topCard();
+        if (!el || !el.contains(e.target)) return;
+        drag = { el, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
+        el.classList.add('is-dragging');
+        el.setPointerCapture?.(e.pointerId);
+        gsap.ticker.add(paintDrag);
+      }
+
+      // pointermove can fire several times per rendered frame (a bursty
+      // trackpad or high-polling-rate mouse) — writing to the card on every
+      // single event, out of step with the frames the browser actually
+      // paints, is what read as janky. Just record the latest delta here;
+      // paintDrag applies it once per tick on GSAP's own ticker instead, so
+      // the card updates in lockstep with the render loop.
+      function onMove(e) {
+        if (!drag) return;
+        drag.x = e.clientX - drag.startX;
+        drag.y = e.clientY - drag.startY;
+      }
+
+      function paintDrag() {
+        if (drag) paint(drag.el, drag.x, drag.y);
+      }
+
+      /* The tilt is capped and the card dips as it is pulled sideways, so it
+         behaves like something with mass hanging off the hand rather than a
+         weightless sheet that spins freely. */
+      function paint(el, x, y) {
+        gsap.set(el, {
+          x,
+          y: y * 0.45 + Math.abs(x) * DRAG_SAG,
+          rotation: gsap.utils.clamp(-ROT_MAX, ROT_MAX, x * ROT_PER_PX),
+        });
+        const t = gsap.utils.clamp(0, 1, Math.abs(x) / THRESHOLD);
+        gsap.set(el.__like, { opacity: x > 0 ? t : 0 });
+        gsap.set(el.__nope, { opacity: x < 0 ? t : 0 });
+      }
+
+      function onUp() {
+        if (!drag) return;
+        gsap.ticker.remove(paintDrag);
+        const { el, x } = drag;
+        drag = null;
+        el.classList.remove('is-dragging');
+        if (Math.abs(x) >= THRESHOLD) {
+          commit(x > 0 ? 'like' : 'nope', { fromDrag: true });
+        } else {
+          // Under the threshold: drops back onto the pile and settles once —
+          // a damped landing, not an elastic wobble.
+          gsap.to(el, { x: 0, y: 0, rotation: 0, duration: d(0.52), ease: 'back.out(1.3)' });
+          gsap.to([el.__like, el.__nope], { opacity: 0, duration: d(0.24), ease: 'power2.out' });
+        }
+      }
+
+      deck.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+
+      /* ======================================================================
+         ALGORITHM SHEET
+         ====================================================================== */
+      function openSheet() {
+        if (sheetOpen || busy) return;
+        sheetOpen = true;
+        const tl = gsap.timeline();
+        gsap.set([scrim, sheet], { visibility: 'visible' });
+        // Long soft decel on the scrim, a tiny back.out overshoot on the sheet
+        // itself — reads as a spring settling in, not a timed ease snapping shut.
+        tl.to(scrim, { opacity: 1, duration: d(0.8), ease: 'power2.out' }, 0)
+          .fromTo(sheet, { y: 46, opacity: 0 }, { y: 0, opacity: 1, duration: d(1.2), ease: 'back.out(1.1)' }, d(0.06))
+          // The saved button turns into the sheet's close button.
+          .to(algoBtn, { backgroundColor: '#132619', duration: d(0.34), ease: 'power2.out' }, 0)
+          .to(icoHearts, { opacity: 0, duration: d(0.2), ease: 'power2.in' }, 0)
+          .to(icoClose, { opacity: 1, duration: d(0.26), ease: 'power2.out' }, d(0.14));
+        return tl;
+      }
+
+      function closeSheet() {
+        if (!sheetOpen) return;
+        sheetOpen = false;
+        const tl = gsap.timeline({
+          onComplete: () => { gsap.set([scrim, sheet], { visibility: 'hidden' }); },
+        });
+        // Slower and symmetrical with the open — no abrupt lead-in, no snap.
+        tl.to(sheet, { y: 34, opacity: 0, duration: d(0.9), ease: 'power2.in' }, 0)
+          .to(scrim, { opacity: 0, duration: d(0.9), ease: 'power2.in' }, d(0.06))
+          .to(algoBtn, { backgroundColor: '#FFFFFF', duration: d(0.34), ease: 'power2.out' }, 0)
+          .to(icoClose, { opacity: 0, duration: d(0.2), ease: 'power2.in' }, 0)
+          .to(icoHearts, { opacity: 1, duration: d(0.26), ease: 'power2.out' }, d(0.12));
+        return tl;
+      }
+
+      /* ======================================================================
+         WIRING + RESET
+         ====================================================================== */
+      function tapScale(el, fn) {
+        el.addEventListener('click', () => {
+          gsap.timeline()
+            .to(el, { scale: 0.96, duration: d(0.09), ease: 'power2.out' })
+            .to(el, { scale: 1, duration: d(0.26), ease: 'back.out(2.4)' });
+          fn();
+        });
+      }
+      tapScale(undoPill, undo);
+      algoBtn.addEventListener('click', () => (sheetOpen ? closeSheet() : openSheet()));
+      scrim.addEventListener('click', closeSheet);
+
+      function reset() {
+        gsap.globalTimeline.clear();
+        deck.innerHTML = '';
+        cards = [];
+        history = [];
+        index = 0;
+        busy = false;
+        sheetOpen = false;
+        drag = null;
+        // Each shell back to ITS OWN designed tilt, not a shared 0.
+        shells.forEach((s, i) => gsap.set(s, { x: 0, y: 0, rotate: shellBaseRotate[i] }));
+        gsap.set(undoPill, { opacity: 0, scale: 0.9, pointerEvents: 'none' });
+        gsap.set(scrim, { opacity: 0, visibility: 'hidden' });
+        gsap.set(sheet, { opacity: 0, y: 46, visibility: 'hidden' });
+        gsap.set(algoBtn, { backgroundColor: '#FFFFFF' });
+        gsap.set(icoHearts, { opacity: 1 });
+        gsap.set(icoClose, { opacity: 0 });
+        mount();
+        rekaQ.textContent = askFor(topCard());
+        gsap.set(rekaQ, { y: 0, opacity: 1 });
+      }
+
+      /* Individual beats, exposed the way 009's __demoPull / 012's
+         __demoGradeChange are, so a hand-written storyboard can drive them one
+         at a time on the recorder's own clock. `drag` reproduces a real gesture
+         (partial pull, then release) without synthesising pointer events. */
+      window.__demoCollegeSwipe = {
+        reset,
+        like: () => commit('like'),
+        nope: () => commit('nope'),
+        undo,
+        openSheet,
+        closeSheet,
+
+        // Pull the top card to `x` over `dur`, verdict ramping as it goes.
+        drag(x, dur) {
+          const el = topCard();
+          if (!el) return null;
+          const proxy = { x: 0 };
+          return gsap.to(proxy, {
+            x,
+            duration: dur == null ? d(0.5) : dur,
+            ease: 'power2.out',
+            onUpdate: () => paint(el, proxy.x, proxy.x * 0.12),
+          });
+        },
+        release(x) {
+          const el = topCard();
+          if (!el) return null;
+          if (Math.abs(x) >= THRESHOLD) return commit(x > 0 ? 'like' : 'nope', { fromDrag: true });
+          // Same damped landing the real pointer release uses, so a recorded
+          // gesture and a hand-driven one settle identically.
+          gsap.to([el.__like, el.__nope], { opacity: 0, duration: d(0.24), ease: 'power2.out' });
+          return gsap.to(el, { x: 0, y: 0, rotation: 0, duration: d(0.52), ease: 'back.out(1.3)' });
+        },
+
+        // Whole walkthrough as one timeline, matching the source frame order:
+        // card 1 → right swipe → card 2 → left swipe → card 3 → algorithm.
+        play() {
+          reset();
+          return gsap.timeline()
+            .call(() => commit('like'), null, d(0.7))
+            .call(() => commit('nope'), null, d(3.1))
+            .call(() => openSheet(), null, d(5.6))
+            .to({}, { duration: d(0.1) }, d(7.6));
+        },
+      };
+
+      // Recording hook — same convention as 009 / 012. Called at t=0 by the
+      // storyboard so the sequence lines up with the recording's first frame.
+      window.__recordSettle = function () {
+        window.__demoCollegeSwipe.play();
+      };
+
+      reset();
+      window.addEventListener('load', () => {
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.6, () => window.__demoCollegeSwipe.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

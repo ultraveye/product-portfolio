@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>USD to PKR</title>
+    <meta name="description" content="The Oversee send screen. The USD amount is typed in on the keypad one key at a time, and the PKR it converts to recalculates underneath with every key, at the screen's own rate of USD 1 = PKR 278. Then it is deleted back to zero, so it loops." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens — Figma "draft 2.0", frame 117:3557. Every number
+         below is read off that frame; flags and icons are its own exports,
+         in MEDIA/040-USD-TO-PKR.
+         ============================================================ */
+      :root {
+        --purple:   #2A0053;
+        --lilac:    #B592D9;
+        --muted-a:  rgba(0, 0, 0, 0.5);
+        --glass:    rgba(255, 255, 255, 0.26);
+        --content:  361px;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+      img { display: block; max-width: none; }
+      p { margin: 0; }
+
+      .frame {
+        position: relative;
+        width: 393px;
+        height: 852px;
+        border-radius: 48px;
+        overflow: clip;
+        background-image: linear-gradient(180deg,
+          rgb(96, 169, 222) 16.346%,
+          rgb(137, 190, 230) 33.505%,
+          rgb(152, 198, 232) 46.154%,
+          rgb(169, 204, 234) 56.731%,
+          rgb(185, 213, 237) 63.462%,
+          rgb(193, 219, 244) 73.077%,
+          rgb(203, 224, 243) 82.692%,
+          rgb(211, 228, 246) 92.308%,
+          rgb(227, 234, 242) 100%);
+        font-family: "ABC Diatype", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-synthesis: none;
+        color: #000;
+        user-select: none;
+      }
+      .abs { position: absolute; }
+      .glass { background: var(--glass); backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px); }
+
+      /* ---- Header ---- */
+      .back {
+        left: 16px; top: 78px; width: 36px; height: 36px; padding: 4px;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 90px;
+      }
+      .rate {
+        left: 50%; top: 87px; transform: translateX(-50%);
+        display: flex; gap: 3px; align-items: center;
+      }
+      .rate p { font-weight: 500; font-size: 16px; line-height: 1; letter-spacing: -0.16px; color: #fff; white-space: nowrap; }
+
+      /* ---- Amounts ---- */
+      .amounts {
+        left: 16px; top: 144px; width: var(--content);
+        display: flex; flex-direction: column; gap: 12px; align-items: center;
+      }
+      .amount-row { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+      .amount {
+        font-weight: 700; font-size: 56px; line-height: 1; color: #fff; white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .side { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; justify-content: center; flex-shrink: 0; }
+      .pill {
+        display: flex; gap: 4px; align-items: center; justify-content: center;
+        padding: 6px 8px; border-radius: 90px;
+      }
+      .pill p { font-weight: 500; font-size: 16px; line-height: 1; color: #fff; white-space: nowrap; }
+      .side > p { font-weight: 500; font-size: 12px; line-height: 1; color: #fff; white-space: nowrap; }
+
+      .fee-row { display: flex; gap: 12px; align-items: center; width: 351px; }
+      .fee-row > p { font-weight: 500; font-size: 16px; line-height: 1; color: #fff; white-space: nowrap; }
+      .rule { position: relative; flex: 1 0 0; min-width: 1px; height: 0; }
+      .rule img { position: absolute; inset: -0.5px -0.21%; width: calc(100% + 0.42%); height: 1px; }
+      .switch {
+        width: 36px; height: 36px; padding: 4px; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 90px; background: #fff;
+      }
+
+      /* ---- Keypad sheet ---- */
+      .sheet {
+        left: 50%; top: 351px; width: var(--content); transform: translateX(-50%);
+        display: flex; flex-direction: column; gap: 16px; align-items: center;
+        padding: 16px; border-radius: 16px; background: #fff;
+      }
+      .balance { font-weight: 500; font-size: 16px; line-height: normal; color: var(--muted-a); white-space: nowrap; }
+      .keys { display: flex; flex-direction: column; gap: 16px; }
+      .key-row { display: flex; gap: 48px; align-items: center; justify-content: center; }
+      /* The press tint is a fill the key already has at zero alpha, so GSAP
+         only ever tweens its alpha and the scale. */
+      .key {
+        width: 64px; height: 64px; padding: 10px 12px; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 90px; background: rgba(213, 171, 255, 0);
+      }
+      .key p { font-weight: 500; font-size: 32px; line-height: 1; color: var(--purple); white-space: nowrap; }
+
+      .actions { display: flex; flex-direction: column; gap: 16px; align-items: center; width: 362px; padding: 0 16px; background: #fff; }
+      .review {
+        display: flex; align-items: center; justify-content: center;
+        width: 288px; height: 56px; padding: 16px 24px;
+        border-radius: 1998px; background: var(--purple);
+      }
+      .review p { font-weight: 500; font-size: 20px; line-height: 1.25; letter-spacing: -0.2px; color: var(--lilac); white-space: nowrap; }
+      .hint { align-self: stretch; font-weight: 400; font-size: 12px; line-height: 1; color: var(--muted-a); text-align: center; }
+
+      /* ---- Status bar (the frame draws its own) ---- */
+      .status { left: 0; top: 0; width: 393px; height: 60px; overflow: clip; z-index: 6; }
+      .island { left: 133px; top: 12px; width: 126px; height: 36px; border-radius: 100px; background: #000; }
+      .time   { left: 49px; top: 23px; }
+      .sig    { width: 4px; border-radius: 1.5px; background: #000; }
+      .sig-1  { left: 280px; top: 32px; height: 5px; }
+      .sig-2  { left: 286px; top: 30px; height: 7px; }
+      .sig-3  { left: 292px; top: 27px; height: 10px; }
+      .sig-4  { left: 298px; top: 24px; height: 13px; }
+      .wifi   { left: 307px; top: 23px; }
+      .battery { left: 333px; top: 24px; }
+
+      .home-indicator { left: calc(50% + 0.5px); bottom: 8px; width: 134px; height: 5px; border-radius: 100px; background: #020100; transform: translateX(-50%); z-index: 7; }
+    </style>
+  </head>
+  <body>
+    <div class="frame" id="frame" data-own-status-bar>
+      <div class="abs back glass"><img src="assets/040-USD-TO-PKR/arrow-left.svg" alt="" /></div>
+      <div class="abs rate">
+        <img src="assets/040-USD-TO-PKR/line-chart-up-01.svg" alt="" />
+        <p>USD 1 = PKR 278</p>
+      </div>
+
+      <div class="abs amounts">
+        <div class="amount-row">
+          <p class="amount" id="usd">0</p>
+          <div class="side">
+            <div class="pill glass">
+              <img src="assets/040-USD-TO-PKR/flag-us.svg" alt="" />
+              <p>USD</p>
+            </div>
+            <p>← Personal</p>
+          </div>
+        </div>
+        <div class="fee-row">
+          <p>Fee: $2</p>
+          <div class="rule"><img src="assets/040-USD-TO-PKR/dashed-rule.svg" alt="" /></div>
+          <div class="switch"><img src="assets/040-USD-TO-PKR/switch-vertical-02.svg" alt="" /></div>
+        </div>
+        <div class="amount-row">
+          <p class="amount" id="pkr">0</p>
+          <div class="side">
+            <div class="pill glass">
+              <img src="assets/040-USD-TO-PKR/flag-pk.svg" alt="" />
+              <p>PKR</p>
+            </div>
+            <p>→ Rooshan Aziz</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs sheet">
+        <p class="balance">Balance: $12,902</p>
+        <div class="keys">
+          <div class="key-row">
+            <div class="key" data-key="7"><p>7</p></div>
+            <div class="key" data-key="8"><p>8</p></div>
+            <div class="key" data-key="9"><p>9</p></div>
+          </div>
+          <div class="key-row">
+            <div class="key" data-key="4"><p>4</p></div>
+            <div class="key" data-key="5"><p>5</p></div>
+            <div class="key" data-key="6"><p>6</p></div>
+          </div>
+          <div class="key-row">
+            <div class="key" data-key="1"><p>1</p></div>
+            <div class="key" data-key="2"><p>2</p></div>
+            <div class="key" data-key="3"><p>3</p></div>
+          </div>
+          <div class="key-row">
+            <div class="key" data-key="."><p>.</p></div>
+            <div class="key" data-key="0"><p>0</p></div>
+            <div class="key" data-key="del"><img src="assets/040-USD-TO-PKR/chevron-left.svg" alt="" /></div>
+          </div>
+        </div>
+        <div class="actions">
+          <div class="review"><p>Review</p></div>
+          <p class="hint">The higher the amount the lower the fee</p>
+        </div>
+      </div>
+
+      <div class="abs home-indicator"></div>
+
+      <!-- Status bar -->
+      <div class="abs status">
+        <div class="abs island"></div>
+        <img class="abs time" src="assets/040-USD-TO-PKR/time.svg" alt="" />
+        <div class="abs sig sig-1"></div>
+        <div class="abs sig sig-2"></div>
+        <div class="abs sig sig-3"></div>
+        <div class="abs sig sig-4"></div>
+        <img class="abs wifi" src="assets/040-USD-TO-PKR/wifi.svg" alt="" />
+        <img class="abs battery" src="assets/040-USD-TO-PKR/battery.svg" alt="" />
+      </div>
+    </div>
+
+    <script>
+      /* ==================================================================
+         The entry. The keypad types the design's amount, 1947.05, one key
+         at a time. Each press shows on the key and lands in the USD amount
+         at once; the PKR amount underneath runs to the new conversion in
+         the same beat, so the two read as one calculation side by side.
+         Then the delete key takes it back to 0 and the loop starts again
+         on the frame it opened on.
+
+         The conversion uses the screen's own rate, USD 1 = PKR 278, so
+         1947.05 lands on PKR 541,280. (The Figma frame's 543,213 is a
+         placeholder that doesn't follow from its own rate.)
+         ================================================================== */
+      const RATE = 278;
+      const AMOUNT = '1947.05';
+
+      const usdEl = document.getElementById('usd');
+      const pkrEl = document.getElementById('pkr');
+      const keyEl = (k) => document.querySelector(`.key[data-key="${k}"]`);
+
+      const fmtPkr = (v) => Math.round(v).toLocaleString('en-US');
+      const toPkr = (s) => (parseFloat(s) || 0) * RATE;
+
+      const TYPE_GAP  = 0.32;   // between key presses while typing
+      const DEL_GAP   = 0.14;   // delete runs faster — clearing is not the point
+      const LEAD      = 0.6;    // hold on 0 before the first key
+      const HOLD_FULL = 1.6;    // hold on the full amount
+      const TAIL      = 0.5;    // hold on 0 before the loop restarts
+
+      // A key press: the key dips and tints, then lets go.
+      function press(tl, key, at) {
+        const el = keyEl(key);
+        tl.to(el, { scale: 0.9, backgroundColor: 'rgba(213, 171, 255, 0.35)', duration: 0.08, ease: 'power2.out' }, at)
+          .to(el, { scale: 1, backgroundColor: 'rgba(213, 171, 255, 0)', duration: 0.3, ease: 'power2.out' }, at + 0.08);
+      }
+
+      // One step of the entry: the key, the USD text, and the PKR running
+      // from what it showed to what the new amount converts to.
+      const pkrShown = { v: 0 };
+      function step(tl, key, text, at, prevText) {
+        press(tl, key, at);
+        tl.call(() => { usdEl.textContent = text === '' ? '0' : text; }, null, at + 0.04);
+        tl.fromTo(pkrShown, { v: toPkr(prevText) },
+          { v: toPkr(text), duration: 0.28, ease: 'power2.out', immediateRender: false,
+            onUpdate() { pkrEl.textContent = fmtPkr(pkrShown.v); } }, at + 0.04);
+      }
+
+      function build() {
+        const tl = gsap.timeline({ repeat: -1 });
+        let t = LEAD, text = '';
+
+        for (const ch of AMOUNT) {
+          const prev = text; text += ch;
+          step(tl, ch, text, t, prev);
+          t += TYPE_GAP;
+        }
+        t += HOLD_FULL - TYPE_GAP;
+
+        while (text.length) {
+          const prev = text; text = text.slice(0, -1);
+          step(tl, 'del', text, t, prev);
+          t += DEL_GAP;
+        }
+        tl.set({}, {}, t + TAIL);
+        return tl;
+      }
+
+      /* The recorder takes over GSAP's clock and calls this itself; opened
+         by hand, it starts on load and loops. */
+      const N = AMOUNT.length;
+      const CYCLE = LEAD + N * TYPE_GAP + (HOLD_FULL - TYPE_GAP) + N * DEL_GAP + TAIL;   // 5.6s
+      window.__recordSettle = build;
+      window.__recordHoldHint = Math.round(CYCLE * 100) / 100;
+      if (!window.__capture) build();
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

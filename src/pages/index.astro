@@ -1,4 +1,6 @@
 ---
+// Case study text can hold [label](url) links; the home cards show just the label
+const plain = (t: string) => t.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
 import Plain from '../layouts/Plain.astro';
 import { site } from '../data/site';
 import { projects, categories } from '../data/projects';
@@ -36,10 +38,9 @@ const rest = projects.filter((p) => !p.pinned);
     <section class="collapse" id="info" data-section="info"><div class="inner" style="padding:0"><div class="stackin" style="display:flex;flex-direction:column;gap:var(--gap)">
       <div class="card info" style="--i:1">
         <div class="info-top">
-          <img class="portrait" src="/dock/me.png" alt={`Portrait of ${site.name}`} />
-          <div class="meta"><span class="who">{site.fullName}</span><span class="role">{site.role}</span></div>
+          <img class="portrait" src="/dock/mahnoor.jpg" alt={`Portrait of ${site.name}`} />
         </div>
-        <p class="bio">A {site.role.toLowerCase()} based in Pakistan, crafting calm, considered products for clients across fintech, education and consumer apps. I help teams turn complex problems into products that feel simple.</p>
+        <p class="bio">I’m Mahnoor, a designer in Karachi working across education, fintech and consumer apps. I spend as much time figuring out what a product should do as how it should look, and I like staying close to the engineers until it’s out in the world.</p>
       </div>
       <div class="card logos" style="--i:2" role="region" aria-label="Brands I've worked with">
         <div class="fade">
@@ -55,7 +56,7 @@ const rest = projects.filter((p) => !p.pinned);
         {shown.map((p) => (
           <a class="proj" href={`/work/${p.slug}`}>
             <div class="cover" style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}>{p.cover ? <img src={p.cover} alt="" loading="lazy" /> : <><i></i><b>{p.title}</b></>}</div>
-            <div class="txt"><div class="ttl"><h3>{p.title}</h3><div class="chips-row"><span class="cat" data-cat={p.category}>{categories[p.category]}</span>{p.badge && <span class="cat badge">{p.badge}</span>}</div></div><p>{p.overview}</p></div>
+            <div class="txt"><div class="ttl"><h3>{p.title}</h3><div class="chips-row"><span class="cat" data-cat={p.category}>{categories[p.category]}</span>{p.badge && <span class="cat badge">{p.badge}</span>}</div></div><p>{plain(p.overview)}</p></div>
           </a>
         ))}
         {rest.length > 0 && (
@@ -64,7 +65,7 @@ const rest = projects.filter((p) => !p.pinned);
               {rest.map((p) => (
                 <a class="proj" href={`/work/${p.slug}`}>
                   <div class="cover" style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}>{p.cover ? <img src={p.cover} alt="" loading="lazy" /> : <><i></i><b>{p.title}</b></>}</div>
-                  <div class="txt"><div class="ttl"><h3>{p.title}</h3><div class="chips-row"><span class="cat" data-cat={p.category}>{categories[p.category]}</span>{p.badge && <span class="cat badge">{p.badge}</span>}</div></div><p>{p.overview}</p></div>
+                  <div class="txt"><div class="ttl"><h3>{p.title}</h3><div class="chips-row"><span class="cat" data-cat={p.category}>{categories[p.category]}</span>{p.badge && <span class="cat badge">{p.badge}</span>}</div></div><p>{plain(p.overview)}</p></div>
                 </a>
               ))}
             </div></div>

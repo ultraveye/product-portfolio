@@ -20,6 +20,8 @@ export interface Project {
   industry: string;
   /** Optional: hidden when empty, e.g. 'example.com'. */
   website: string;
+  /** Optional: text shown for the website link instead of the address. */
+  websiteLabel?: string;
   /** Big sentence beside the details; the last word is shown greyed. */
   statement: string;
   tags: string[];
@@ -29,7 +31,7 @@ export interface Project {
   cover?: string;
   /** Optional extra label shown beside the category, e.g. 'Vibe coded'. */
   badge?: string;
-  /** Optional: real screens for the carousel, e.g. ['/work/maqsad/1.png']. Placeholders are drawn when empty. */
+  /** Optional: real screens for the carousel, e.g. ['/work/maqsad/1.png']. .mp4 files play as muted looping clips. Placeholders are drawn when empty. */
   images?: string[];
   overview: string;
   problem: string;
@@ -122,23 +124,43 @@ export const projects: Project[] = [
   },
   {
     slug: 'azeems-portfolio',
-    title: "Azeem's Portfolio",
+    title: 'Azeem Designs',
     category: 'uiux',
     pinned: true,
-    summary: 'Case study coming soon.',
-    year: '2025',
-    role: 'UI/UX Designer',
+    summary: 'A portfolio where a product designer’s work moves instead of sitting still.',
+    year: '2026',
+    role: 'Design Engineer',
     industry: '',
-    website: '',
-    statement: 'Azeem’s Portfolio — a UI/UX design case study. Details coming soon.',
-    tags: [],
+    website: 'mahnoor.info/work/archive/azeems-portfolio',
+    websiteLabel: 'Azeem’s archived portfolio',
+    statement: 'Azeem Designs is a portfolio where a product designer’s work moves instead of sitting still.',
+    tags: ['Portfolio', 'Web'],
     badge: 'Vibe coded',
     cover: '/covers/azeems-portfolio.jpg',
+    images: [
+      '/work/archive/azeems-portfolio/media/Kollegio/chance-me-slider.mp4',
+      '/work/archive/azeems-portfolio/media/Kollegio/college-swipe-algorithm.mp4',
+      '/work/archive/azeems-portfolio/media/Kollegio/icon-change.mp4',
+      '/work/archive/azeems-portfolio/media/Kollegio/type-scale.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/024-app-update.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/account-swipe.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/avatar-upload.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/currency-card-shuffle.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/currency-shuffle.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/document-review.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/investment-declaration.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/rate-locked.mp4',
+      '/work/archive/azeems-portfolio/media/oversee/share-invoice.mp4',
+    ],
     colors: ['#dcd9ee', '#9d97cf'],
-    overview: 'Case study coming soon.',
-    problem: 'Write the problem this project set out to solve.',
-    process: ['Describe the first step of your process.', 'Describe what you made and tested.', 'Describe how it came together.'],
-    outcome: 'Write what changed because of your work.',
+    overview: 'A portfolio for product designer [Muhammad Azeem](https://www.linkedin.com/in/azeem-designs/), where his work moves instead of sitting still. I built the site, recreated 41 of his interactions in code, and set up a way to record each one as video.',
+    problem: 'Azeem’s best work is in the details of how things move and respond. Static screenshots flattened all of that, so his portfolio needed to show the interactions themselves.',
+    process: [
+      'Recreating the interactions. I rebuilt 41 moments from his Kollegio and Oversee designs as working prototypes, from swiping through colleges to watching a rate lock count down.',
+      'Recording them properly. I set up a pipeline that records each prototype as a smooth looping video.',
+      'Letting the work speak. The layout went through several versions before settling on a simple scrolling feed.',
+    ],
+    outcome: 'The site launched with 41 recorded prototypes as of October 31st 2026. The site continues to change as Azeem finds better ways to showcase his work. You can view the live version [here](https://azeemdesigns.info).',
     metrics: [],
   },
   {

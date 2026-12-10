@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Type Scale</title>
+    <meta name="description" content="The Kollegio type scale as one word: the wordmark sits in the centre of the frame and changes up through every size from 12 to 64 (and back round to 12), each size's letters dropping away one by one as the next size's rise in, taking each size's tracking and leading with it, while the spec in the bottom-left corner updates to match. No fill of its own, so the Stage background colour is the card's colour." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      /* ============================================================
+         Design tokens — Figma "draft 2.0", "Typography" (1:7603).
+         ============================================================ */
+      :root {
+        --off-white-400: #F2EFE5;   /* OW @100 */
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* Sized from JS to exactly the harness frame (see fit()). Transparent:
+         the Stage panel's BG colour is the card's colour. */
+      .stage {
+        position: relative;
+        width: 1080px;
+        height: 1080px;
+        overflow: clip;
+        background: transparent;
+        color: var(--off-white-400);
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        font-weight: 700;
+        font-synthesis: none;
+        user-select: none;
+      }
+      /* Laid out at a 1080-wide design size and scaled to the frame. */
+      .canvas {
+        position: absolute;
+        left: 0; top: 0;
+        width: 1080px;
+        height: 1080px;
+        transform-origin: 0 0;
+      }
+
+      /* Each size is its own full-canvas layer, centred, all stacked. */
+      .slot, .layer {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .word { margin: 0; white-space: nowrap; }
+      /* Letters move individually; hidden until their size's turn. */
+      .word .ch { display: inline-block; opacity: 0; }
+
+      /* Spec, bottom-left — Figma's label style: 24px, 140% leading. */
+      .spec {
+        position: absolute;
+        left: 64px; bottom: 56px;
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.4;
+        letter-spacing: 0;
+      }
+      /* One block per size, stacked in the same spot; its lines move like
+         the letters do. */
+      .spec .s { position: absolute; left: 0; bottom: 0; white-space: nowrap; }
+      .spec p { margin: 0; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage" data-stage-target>
+      <div class="canvas" id="canvas">
+        <div class="slot" id="slot"></div>
+        <div class="spec" id="spec"></div>
+      </div>
+    </div>
+
+    <script>
+      // The Figma scale, smallest to largest. Its 12/14 caption variants
+      // (+5% / +4% tracking) are left out so the sizes only ever go up; the
+      // body 12/14 (0%) stand in for those sizes. Tracking in % (Figma's
+      // "-2" = -2%), leading as a multiple.
+      const SCALE = [
+        { size: 12, ls:  0, lh: 1.5  },
+        { size: 14, ls:  0, lh: 1.5  },
+        { size: 16, ls:  0, lh: 1.1  },
+        { size: 20, ls: -2, lh: 1.2  },
+        { size: 24, ls: -2, lh: 1.2  },
+        { size: 32, ls: -2, lh: 0.95 },
+        { size: 40, ls: -2, lh: 0.95 },
+        { size: 48, ls: -2, lh: 0.9  },
+        { size: 64, ls: -2, lh: 0.9  },
+      ];
+      const DESIGN = 1080;   // design width
+      const FILL = 0.78;     // the 64 size spans this share of the frame width
+      const STEP = 1.1;      // each size's turn on screen, seconds
+      const CYCLE = STEP * SCALE.length;   // 9.9s for one pass
+      const LEAD = 0.75;     // a change starts this long before its turn ends
+
+      const stage = document.getElementById('stage');
+      const canvas = document.getElementById('canvas');
+      const slot = document.getElementById('slot');
+      const spec = document.getElementById('spec');
+
+      // One layer per size, all stacked in the slot.
+      const layers = SCALE.map((t) => {
+        const el = document.createElement('div');
+        el.className = 'layer';
+        el.innerHTML = `<p class="word">${[...'Kollegio'].map((c) => `<span class="ch">${c}</span>`).join('')}</p>`;
+        slot.appendChild(el);
+        return el;
+      });
+      const specs = SCALE.map((t) => {
+        const el = document.createElement('div');
+        el.className = 's';
+        el.innerHTML = `<p>Size: ${t.size}px</p><p>Letter Spacing: ${t.ls}%</p><p>Line Height: ${Math.round(t.lh * 100)}%</p>`;
+        spec.appendChild(el);
+        return el;
+      });
+
+      /* Display size: the real scale is too small to read in a frame this
+         size, so every size is multiplied by one factor S, chosen so 64·S
+         spans FILL of the frame. Sizes keep their exact ratios. */
+      function sizeLayers() {
+        const probe = layers[0].firstChild;
+        gsap.set(probe, { fontSize: 100, letterSpacing: '-0.02em' });
+        const S = (DESIGN * FILL) / (probe.offsetWidth * 0.64);
+        layers.forEach((el, i) => {
+          const t = SCALE[i];
+          gsap.set(el.firstChild, { fontSize: t.size * S, letterSpacing: t.ls / 100 + 'em', lineHeight: t.lh });
+        });
+      }
+
+      /* ---- The change: letter stagger ----
+         The current size's letters drop away one at a time, left to right;
+         then the next size's letters rise into place the same way. Nothing
+         scales or turns. The spec's three lines do the same. Every tween
+         states both ends (no callbacks, no .from()), so the recorder's
+         frame seeking renders any moment correctly. */
+      const chars = layers.map((el) => [...el.querySelectorAll('.ch')]);
+      const lines = specs.map((el) => [...el.querySelectorAll('p')]);
+
+      let tl = null;
+      function build() {
+        if (tl) tl.kill();
+        gsap.set(chars.flat().concat(lines.flat()), { opacity: 0, yPercent: 0 });
+        gsap.set(chars[0].concat(lines[0]), { opacity: 1 });
+
+        tl = gsap.timeline({ repeat: -1 });
+        const ir = { immediateRender: false };
+        // Change i (size i → i+1, wrapping 64 → 12) starts LEAD before
+        // size i's turn ends and is done (~0.69s) before it does.
+        SCALE.forEach((_, i) => {
+          const a = i, b = (i + 1) % SCALE.length;
+          const at = (i + 1) * STEP - LEAD;
+          tl.fromTo(chars[a], { opacity: 1, yPercent: 0 },
+                { opacity: 0, yPercent: 40, duration: 0.22, ease: 'power2.in', stagger: 0.02, ...ir }, at)
+            .fromTo(lines[a], { opacity: 1, yPercent: 0 },
+                { opacity: 0, yPercent: 40, duration: 0.2, ease: 'power2.in', stagger: 0.03, ...ir }, at)
+            .fromTo(chars[b], { opacity: 0, yPercent: 40 },
+                { opacity: 1, yPercent: 0, duration: 0.35, ease: 'power3.out', stagger: 0.02, ...ir }, at + 0.2)
+            .fromTo(lines[b], { opacity: 0, yPercent: 40 },
+                { opacity: 1, yPercent: 0, duration: 0.3, ease: 'power3.out', stagger: 0.04, ...ir }, at + 0.2);
+        });
+        // Pin the length to exactly CYCLE so the last frame is the first.
+        tl.to({}, { duration: 0 }, CYCLE);
+      }
+
+      /* ---- Fill the frame ----
+         Stage = frame ÷ zoom so it lands exactly on the harness background;
+         the 1080 design scales to its width, and the canvas takes whatever
+         height the frame leaves so the word stays centred and the spec stays
+         in the corner. */
+      let lastKey = '';
+      function fit(force) {
+        const bg = document.getElementById('stage-bg');
+        const bezel = document.getElementById('stage-bezel');
+        let W = 1080, H = 1080, zoom = 1;
+        if (bg) {
+          W = parseFloat(bg.style.width) || bg.offsetWidth || W;
+          H = parseFloat(bg.style.height) || bg.offsetHeight || H;
+        }
+        if (bezel) {
+          const m = /scale\(([\d.]+)\)/.exec(bezel.style.transform);
+          if (m) zoom = parseFloat(m[1]) || 1;
+        }
+        W /= zoom; H /= zoom;
+        const key = W + 'x' + H;
+        if (key === lastKey && !force) return;
+        lastKey = key;
+
+        stage.style.width = W + 'px';
+        stage.style.height = H + 'px';
+        const k = W / DESIGN;
+        canvas.style.transform = `scale(${k})`;
+        canvas.style.height = (H / k) + 'px';
+        if (force) { sizeLayers(); build(); }
+      }
+
+      /* ---- Recording hook: one cycle is a seamless loop. ---- */
+      window.__recordHoldHint = CYCLE;
+      window.__recordSettle = () => { fit(true); };
+    </script>
+
+    <!-- Shared stage harness: centres this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+    <script>
+      // _stage.js builds the harness on DOMContentLoaded; this listener is
+      // registered after its own, so it runs once the harness exists.
+      function hookHarness() {
+        // Square card: if the shared Stage size was left non-square by
+        // another prototype, reset it to 1:1·1080.
+        const st = window.__stage && window.__stage.state;
+        if (st && st.w !== st.h) window.__stage.set({ w: 1080, h: 1080 });
+        const go = () => {
+          fit(true);
+          const bgEl = document.getElementById('stage-bg');
+          const bezelEl = document.getElementById('stage-bezel');
+          if (bgEl) new MutationObserver(() => fit()).observe(bgEl, { attributes: true, attributeFilter: ['style'] });
+          if (bezelEl) new MutationObserver(() => fit()).observe(bezelEl, { attributes: true, attributeFilter: ['style'] });
+        };
+        // Measure the word only once the face has loaded.
+        (document.fonts ? document.fonts.ready : Promise.resolve()).then(go);
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hookHarness);
+      else hookHarness();
+    </script>
+  </body>
+</html>

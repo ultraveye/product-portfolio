@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Landing Page Hero / Kollegio</title>
+    <meta name="description" content="Kollegio's marketing homepage hero for the College Quiz, framed in a macOS Chrome window at its native 1200px width. Get Started morphs the hero straight into the quiz's first question — the stairs-and-doorway illustration cross-fades for the flag-planting one, the CTA button fades from pink to dark, and the answer cards stagger in — then loops back for the showcase." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         BROWSER — same macOS Chrome frame as 014/015, at the same 1200px the
+         source frame is authored at so the hero renders 1:1. Chrome keeps its
+         own neutral palette rather than the site's cream, same reasoning as
+         014: a frame that picked up the brand color would stop reading as a
+         browser window around the page.
+         ========================================================================= */
+      .browser {
+        width: 1200px;
+        height: 804px;            /* 84px chrome + 720px page (64px nav + 656px hero) */
+        border-radius: 12px;
+        overflow: clip;
+        position: relative;
+        background: #F2EFE5;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        box-shadow: 0 1px 0 #13261914, 0 18px 50px -18px #13261933;
+      }
+
+      .chrome { position: absolute; left: 0; top: 0; width: 1200px; height: 84px; }
+      /* Browser chrome keeps the OS font — real browser UI is not set in the
+         brand face, same reasoning as it keeping its own neutral palette. */
+      .chrome, .chrome * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .cr-strip { position: relative; height: 40px; background: #DEE1E6; }
+      .cr-lights { position: absolute; left: 20px; top: 14px; display: flex; gap: 8px; }
+      .cr-lights i { width: 12px; height: 12px; border-radius: 90px; display: block; }
+      .cr-lights .r { background: #FF5F57; }
+      .cr-lights .y { background: #FEBC2E; }
+      .cr-lights .g { background: #28C840; }
+
+      .cr-tab {
+        position: absolute; left: 88px; bottom: 0; width: 252px; height: 34px;
+        background: #FFFFFF; border-radius: 10px 10px 0 0;
+        display: flex; align-items: center; gap: 8px; padding: 0 8px 0 11px;
+      }
+      .cr-tab .cr-fav { flex-shrink: 0; width: 16px; height: 16px; }
+      .cr-tab .cr-title { position: relative; flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-tab .cr-title span {
+        position: absolute; left: 0; top: 0; width: 100%;
+        font-size: 12px; line-height: 16px; color: #3C4043;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .cr-tab .cr-x { flex-shrink: 0; width: 16px; height: 16px; }
+      .cr-new { position: absolute; left: 350px; top: 7px; width: 26px; height: 26px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+
+      .cr-bar {
+        position: relative; height: 44px; background: #FFFFFF;
+        display: flex; align-items: center; gap: 2px; padding: 0 8px;
+        border-bottom: 1px solid #E1E3E6;
+      }
+      .cr-btn { flex-shrink: 0; width: 32px; height: 32px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+      .cr-btn.is-off { opacity: 0.34; }
+
+      .cr-omni {
+        flex: 1 1 auto; min-width: 0; height: 32px; margin: 0 8px;
+        border-radius: 90px; background: #F1F3F4;
+        display: flex; align-items: center; gap: 10px; padding: 0 12px;
+      }
+      .cr-url { flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-url span { font-size: 13px; line-height: 16px; white-space: pre; color: #5F6368; }
+      .cr-url span b { font-weight: 400; color: #202124; }
+
+      .cr-avatar {
+        flex-shrink: 0; width: 28px; height: 28px; border-radius: 90px;
+        background: #E8EAED; display: flex; align-items: center; justify-content: center; margin-left: 2px;
+      }
+
+      /* =========================================================================
+         PAGE — everything below the browser chrome. Nav sits directly on the
+         page like a real marketing site (not the app rail 015 uses for the
+         signed-in product), then the hero band underneath it.
+         ========================================================================= */
+      .page { position: absolute; left: 0; top: 84px; width: 1200px; height: 720px; overflow: clip; background: #F2EFE5; }
+
+      .site-nav { position: relative; width: 1200px; height: 64px; background: #F2EFE5; border-bottom: 1px solid #13261980; }
+      .site-nav .mark { position: absolute; left: 24px; top: 20px; width: 129px; height: 24px; display: block; }
+
+      .nav-tabs { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 24px; }
+      .nav-tab { display: flex; align-items: center; font-size: 16px; font-weight: 700; line-height: 75%; color: #13261980; white-space: nowrap; }
+      .nav-tab.is-on { color: #227322; }
+      .nav-tab .chev { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+      .nav-login {
+        position: absolute; left: 1008px; top: 50%; transform: translateY(-50%);
+        font-size: 16px; font-weight: 700; line-height: 75%; color: #227322;
+        text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap;
+      }
+
+      .nav-signup {
+        position: absolute; right: 24px; top: 16px; height: 32px;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        padding: 10px 10px 10px 12px; border-radius: 4px; background: #132619; border: none; cursor: pointer;
+      }
+      .nav-signup .t { font-size: 16px; font-weight: 700; line-height: 75%; color: #F2EFE5; }
+      .nav-signup .ico { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+      /* =========================================================================
+         HERO — the illustration sits behind the text stack (painted first),
+         both absolutely positioned inside the same relatively-positioned band
+         so their coordinates can come straight from the source frame.
+         ========================================================================= */
+      .hero { position: relative; width: 1200px; height: 656px; overflow: clip; background: #F2EFE5; border-bottom: 1px solid #FFFFFF33; }
+      .hero .illustration { position: absolute; display: block; }
+      .hero .illustration-hero { left: 300px; top: 154px; width: 600px; height: 600px; }
+      .hero .illustration-quiz { left: 120px; top: 159px; width: 378px; height: 378px; }
+
+      .hero-stack { position: absolute; left: 218px; top: 40px; width: 764px; display: flex; flex-direction: column; align-items: center; gap: 24px; }
+      .hero-text { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      .hero-eyebrow-headline { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+      .pill { display: flex; align-items: center; justify-content: center; padding: 5px 12px 4px; border-radius: 100px; background: #F23D971A; }
+      .pill .t { font-size: 12px; font-weight: 700; line-height: 125%; letter-spacing: 0.02em; text-transform: uppercase; color: #F23D97; }
+
+      .hero-headline { width: 530px; text-align: center; font-size: 40px; font-weight: 700; line-height: 95%; letter-spacing: -0.02em; color: #132619; }
+      .hero-headline .lead { color: #13261999; }
+      .hero-copy { width: 428px; text-align: center; font-size: 20px; font-weight: 700; line-height: 125%; letter-spacing: -0.02em; color: #13261999; }
+
+      /* Shared shell between "Get Started" and "Next" — same height, radius,
+         icon and label treatment, only color/size/position differ. */
+      .cta-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        height: 48px; padding: 12px 12px 12px 16px; border-radius: 8px;
+        border: none; cursor: pointer;
+      }
+      .cta-btn.is-pink { background: #F23D97; }
+      .cta-btn.is-dark { background: #132619; }
+      .cta-btn .t { font-size: 20px; font-weight: 700; line-height: 75%; color: #F2EFE5; white-space: nowrap; }
+      .cta-btn .ico { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+      /* =========================================================================
+         QUIZ — screen 2, the first quiz question. Positioned on the opposite
+         side of the hero band from screen 1's centered stack (right vs.
+         center) with its own illustration on the left, per the source frame.
+         ========================================================================= */
+      .quiz-panel {
+        position: absolute; left: 606px; top: 50%; transform: translateY(-50%);
+        width: 473px; display: flex; flex-direction: column; align-items: flex-start;
+        justify-content: center; gap: 24px; padding-bottom: 16px;
+      }
+      .quiz-group { align-self: stretch; display: flex; flex-direction: column; gap: 16px; }
+      .quiz-progress { display: flex; align-items: center; gap: 4px; width: 312px; }
+      .quiz-step {
+        flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 16px; font-weight: 700; letter-spacing: -0.02em; line-height: 125%;
+        color: #FFFFFF; background: #13261940;
+      }
+      .quiz-step.is-done { background: #132619; }
+      .quiz-step-line { flex-shrink: 0; width: 8px; height: 2px; border-radius: 1px; background: #13261940; }
+      .quiz-step-line.is-done { background: #132619; }
+      .quiz-headline { align-self: stretch; font-size: 32px; font-weight: 700; line-height: 95%; letter-spacing: -0.02em; color: #132619; }
+
+      .quiz-stack { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 32px; }
+      .quiz-cards { align-self: stretch; display: flex; flex-direction: column; gap: 12px; }
+      .quiz-row { align-self: stretch; display: flex; align-items: center; gap: 13px; }
+
+      .quiz-card {
+        flex: 1 1 230px; min-width: 0; display: flex; flex-direction: column; gap: 8px;
+        padding: 12px; border-radius: 8px; outline: 1px solid #13261940; outline-offset: -1px;
+        overflow: clip; opacity: 0.5;
+      }
+      .quiz-card.is-selected { opacity: 1; background: #77CC5B40; }
+      .quiz-card-top { align-self: stretch; display: flex; align-items: flex-start; justify-content: space-between; }
+      .quiz-card-icon { height: 48px; display: block; flex-shrink: 0; }
+      .quiz-check { flex-shrink: 0; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+      .quiz-card-text { align-self: stretch; display: flex; flex-direction: column; gap: 2px; }
+      .quiz-card-name { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; line-height: 125%; color: #132619; }
+      .quiz-card-desc { font-size: 12px; font-weight: 700; letter-spacing: -0.02em; line-height: 125%; color: #13261999; }
+    </style>
+  </head>
+  <body>
+    <div class="browser" id="browser">
+      <!-- ================= BROWSER CHROME ================= -->
+      <div class="chrome">
+        <div class="cr-strip">
+          <div class="cr-lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+
+          <div class="cr-tab">
+            <svg class="cr-fav" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <g transform="matrix(1 0 0 1 0 0.665)">
+                <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" fill="#132619" />
+                <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" fill="#132619" />
+                <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" fill="#132619" />
+                <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" fill="#132619" />
+                <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" fill="#132619" />
+                <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" fill="#132619" />
+              </g>
+            </svg>
+            <div class="cr-title"><span>College Quiz: Find Your Perfect College Match</span></div>
+            <svg class="cr-x" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </div>
+
+          <div class="cr-new">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="cr-bar">
+          <div class="cr-btn is-off">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+          </div>
+          <div class="cr-btn is-off">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
+          </div>
+          <div class="cr-btn">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />
+            </svg>
+          </div>
+
+          <div class="cr-omni">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
+            </svg>
+            <div class="cr-url"><span><b>kollegio.com</b>/college-quiz/</span></div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2.5l2.9 5.88 6.5.95-4.7 4.58 1.11 6.47L12 17.32 6.19 20.38 7.3 13.91 2.6 9.33l6.5-.95z" />
+            </svg>
+          </div>
+
+          <div class="cr-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="1.8" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M15.5 2A2.5 2.5 0 0 1 18 4.5V7h2.5a2.5 2.5 0 0 1 0 5H18v2.5a2.5 2.5 0 0 1-2.5 2.5H13v-2.5a2.5 2.5 0 0 0-5 0V17H5.5A2.5 2.5 0 0 1 3 14.5V12h2.5a2.5 2.5 0 0 0 0-5H3V4.5A2.5 2.5 0 0 1 5.5 2H8v2.5a2.5 2.5 0 0 0 5 0V2z" />
+            </svg>
+          </div>
+          <div class="cr-avatar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= PAGE ================= -->
+      <div class="page" id="page">
+        <!-- ================= MARKETING NAV ================= -->
+        <div class="site-nav">
+          <svg class="mark" viewBox="0 0 129 24" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+            <g transform="matrix(1 0 0 1 0 0.665)">
+              <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" fill="#132619" />
+              <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" fill="#132619" />
+              <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" fill="#132619" />
+              <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" fill="#132619" />
+              <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" fill="#132619" />
+              <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" fill="#132619" />
+            </g>
+            <g transform="matrix(1 0 0 1 27 0)">
+              <path d="M94.457 24.196C92.850 24.196 91.419 23.855 90.160 23.169C88.906 22.465 87.924 21.473 87.220 20.196C86.538 18.896 86.197 17.364 86.197 15.600C86.197 13.836 86.550 12.338 87.254 11.038C87.958 9.738 88.928 8.734 90.160 8.030C91.415 7.304 92.846 6.940 94.457 6.940C96.068 6.940 97.495 7.292 98.753 7.997C100.008 8.701 100.989 9.716 101.694 11.038C102.398 12.338 102.750 13.858 102.750 15.600C102.750 17.341 102.398 18.896 101.694 20.196C100.989 21.473 100.008 22.465 98.753 23.169C97.498 23.851 96.068 24.196 94.457 24.196ZM94.457 21.023C95.292 21.023 96.019 20.814 96.637 20.394C97.274 19.952 97.772 19.327 98.124 18.510C98.476 17.694 98.652 16.723 98.652 15.600C98.652 13.881 98.266 12.547 97.495 11.600C96.723 10.630 95.712 10.146 94.457 10.146C93.640 10.146 92.914 10.367 92.277 10.809C91.659 11.229 91.176 11.847 90.823 12.660C90.471 13.476 90.295 14.457 90.295 15.600C90.295 16.742 90.460 17.694 90.790 18.510C91.142 19.327 91.625 19.952 92.243 20.394C92.880 20.814 93.618 21.023 94.457 21.023ZM82.328 24.065C81.691 24.065 81.193 23.866 80.841 23.469C80.489 23.072 80.313 22.499 80.313 21.750C80.313 21.750 80.313 9.255 80.313 9.255C80.313 8.506 80.489 7.933 80.841 7.536C81.193 7.139 81.688 6.940 82.328 6.940C82.969 6.940 83.463 7.139 83.815 7.536C84.167 7.933 84.343 8.506 84.343 9.255C84.343 9.255 84.343 21.750 84.343 21.750C84.343 22.499 84.167 23.072 83.815 23.469C83.463 23.866 82.969 24.065 82.328 24.065ZM82.362 5.356C81.680 5.356 81.096 5.124 80.613 4.663C80.152 4.180 79.920 3.596 79.920 2.910C79.920 2.225 80.152 1.622 80.613 1.157C81.096 0.693 81.680 0.464 82.362 0.464C83.044 0.464 83.650 0.697 84.111 1.157C84.576 1.622 84.804 2.202 84.804 2.910C84.804 3.618 84.572 4.176 84.111 4.663C83.650 5.128 83.066 5.356 82.362 5.356ZM69.877 30.938C68.158 30.938 66.727 30.630 65.581 30.012C64.435 29.417 63.611 28.612 63.105 27.600C62.798 26.960 62.685 26.387 62.775 25.881C62.865 25.375 63.094 24.978 63.468 24.690C63.865 24.424 64.315 24.293 64.824 24.293C65.334 24.293 65.693 24.413 65.982 24.656C66.266 24.922 66.499 25.297 66.675 25.780C66.941 26.462 67.345 26.960 67.896 27.267C68.469 27.597 69.173 27.761 70.012 27.761C71.113 27.761 72.027 27.432 72.754 26.769C73.503 26.128 73.878 25.237 73.878 24.091C73.878 24.091 73.878 22.338 73.878 22.338C73.878 21.521 73.934 20.851 74.042 20.323C73.514 21.139 72.833 21.787 71.994 22.274C71.177 22.757 70.188 23.001 69.019 23.001C67.611 23.001 66.356 22.671 65.255 22.008C64.154 21.345 63.296 20.409 62.678 19.199C62.060 17.967 61.753 16.510 61.753 14.836C61.753 13.162 62.082 11.828 62.745 10.637C63.427 9.424 64.307 8.510 65.390 7.892C66.469 7.251 67.604 6.933 68.791 6.933C70.136 6.933 71.214 7.176 72.027 7.659C72.844 8.143 73.514 8.851 74.042 9.776C73.975 9.510 73.945 9.259 73.945 9.015C73.945 8.375 74.110 7.880 74.440 7.528C74.792 7.176 75.275 7.000 75.893 7.000C76.511 7.000 77.028 7.199 77.380 7.596C77.732 7.993 77.908 8.566 77.908 9.315C77.908 9.315 77.908 23.098 77.908 23.098C77.908 25.675 77.181 27.627 75.728 28.949C74.297 30.271 72.349 30.934 69.881 30.934C69.881 30.934 69.877 30.938 69.877 30.938ZM70.042 19.799C70.836 19.799 71.540 19.589 72.155 19.169C72.773 18.750 73.256 18.165 73.608 17.416C73.960 16.667 74.136 15.806 74.136 14.840C74.136 13.517 73.750 12.405 72.979 11.502C72.207 10.600 71.229 10.146 70.038 10.146C69.244 10.146 68.529 10.356 67.892 10.776C67.255 11.173 66.746 11.735 66.371 12.461C66.019 13.165 65.843 13.959 65.843 14.840C65.843 15.810 66.019 16.667 66.371 17.416C66.746 18.165 67.240 18.750 67.858 19.169C68.495 19.589 69.225 19.799 70.038 19.799C70.038 19.799 70.042 19.799 70.042 19.799ZM52.901 24.196C51.294 24.196 49.864 23.855 48.605 23.169C47.373 22.488 46.403 21.495 45.698 20.196C45.017 18.896 44.676 17.330 44.676 15.502C44.676 13.828 45.017 12.341 45.698 11.042C46.403 9.742 47.373 8.738 48.605 8.034C49.837 7.307 51.227 6.944 52.767 6.944C54.306 6.944 55.729 7.274 56.831 7.937C57.932 8.596 58.767 9.457 59.340 10.514C59.913 11.551 60.266 12.663 60.397 13.851C60.528 14.929 60.419 15.649 60.067 16.001C59.737 16.353 59.153 16.529 58.318 16.529C58.318 16.529 48.804 16.529 48.804 16.529C48.826 17.386 49.002 18.158 49.332 18.843C49.684 19.506 50.167 20.034 50.785 20.431C51.403 20.829 52.107 21.027 52.901 21.027C53.651 21.027 54.310 20.862 54.883 20.533C55.456 20.181 55.876 19.716 56.138 19.143C56.336 18.724 56.602 18.405 56.932 18.184C57.261 17.941 57.636 17.821 58.056 17.821C58.539 17.821 58.947 17.974 59.277 18.285C59.629 18.570 59.827 18.967 59.872 19.476C59.917 19.982 59.764 20.533 59.408 21.128C58.902 21.986 58.074 22.716 56.932 23.308C55.786 23.904 54.445 24.199 52.901 24.199C52.901 24.199 52.901 24.196 52.901 24.196ZM56.400 13.618C56.377 12.517 56.025 11.633 55.344 10.974C54.684 10.293 53.812 9.948 52.733 9.948C51.654 9.948 50.751 10.289 50.025 10.974C49.298 11.656 48.878 12.540 48.770 13.618C48.770 13.618 56.400 13.618 56.400 13.618ZM40.773 24.065C40.136 24.065 39.638 23.866 39.286 23.469C38.933 23.072 38.757 22.499 38.757 21.750C38.757 21.750 38.757 2.315 38.757 2.315C38.757 1.566 38.933 0.993 39.286 0.596C39.638 0.199 40.136 0.000 40.773 0.000C41.409 0.000 41.908 0.199 42.260 0.596C42.612 0.993 42.788 1.566 42.788 2.315C42.788 2.315 42.788 21.750 42.788 21.750C42.788 22.499 42.612 23.072 42.260 23.469C41.908 23.866 41.413 24.065 40.773 24.065ZM34.296 24.065C33.656 24.065 33.161 23.866 32.809 23.469C32.457 23.072 32.281 22.499 32.281 21.750C32.281 21.750 32.281 2.315 32.281 2.315C32.281 1.566 32.457 0.993 32.809 0.596C33.161 0.199 33.656 0.000 34.296 0.000C34.937 0.000 35.431 0.199 35.783 0.596C36.135 0.993 36.311 1.566 36.311 2.315C36.311 2.315 36.311 21.750 36.311 21.750C36.311 22.499 36.135 23.072 35.783 23.469C35.431 23.866 34.937 24.065 34.296 24.065ZM22.096 24.196C20.489 24.196 19.058 23.855 17.804 23.169C16.549 22.465 15.567 21.473 14.863 20.196C14.181 18.896 13.841 17.364 13.841 15.600C13.841 13.836 14.193 12.338 14.897 11.038C15.601 9.738 16.571 8.734 17.804 8.030C19.058 7.304 20.489 6.940 22.096 6.940C23.703 6.940 25.134 7.292 26.389 7.997C27.644 8.701 28.625 9.716 29.329 11.038C30.034 12.338 30.386 13.858 30.386 15.600C30.386 17.341 30.034 18.896 29.329 20.196C28.625 21.473 27.644 22.465 26.389 23.169C25.134 23.851 23.703 24.196 22.096 24.196ZM22.096 21.023C22.932 21.023 23.658 20.814 24.276 20.394C24.917 19.952 25.411 19.327 25.763 18.510C26.115 17.694 26.292 16.723 26.292 15.600C26.292 13.881 25.906 12.547 25.134 11.600C24.362 10.630 23.351 10.146 22.096 10.146C21.280 10.146 20.553 10.367 19.916 10.809C19.298 11.229 18.815 11.847 18.463 12.660C18.111 13.476 17.935 14.457 17.935 15.600C17.935 16.742 18.100 17.694 18.429 18.510C18.781 19.327 19.264 19.952 19.883 20.394C20.523 20.814 21.257 21.023 22.096 21.023ZM13.114 20.495C13.114 20.495 8.346 14.353 8.346 14.353C8.346 14.353 12.189 10.412 12.189 10.412C12.739 9.839 12.994 9.289 12.949 8.761C12.927 8.233 12.717 7.802 12.320 7.472C11.923 7.143 11.514 6.978 11.099 6.978C10.878 6.978 10.645 7.034 10.406 7.143C10.162 7.251 9.934 7.409 9.713 7.607C9.713 7.607 9.548 7.772 9.548 7.772C9.548 7.772 5.188 12.431 5.188 12.431C5.012 12.630 4.836 12.828 4.660 13.027C4.615 13.072 4.405 13.345 4.030 13.854C4.030 13.854 4.030 2.315 4.030 2.315C4.030 1.566 3.854 0.993 3.502 0.596C3.150 0.199 2.656 0.000 2.015 0.000C1.375 0.000 0.880 0.199 0.528 0.596C0.176 0.993 0.000 1.566 0.000 2.315C0.000 2.315 0.000 21.750 0.000 21.750C0.000 22.499 0.176 23.072 0.528 23.469C0.880 23.866 1.375 24.065 2.015 24.065C2.656 24.065 3.150 23.866 3.502 23.469C3.854 23.072 4.030 22.499 4.030 21.750C4.030 21.750 4.030 18.776 4.030 18.776C4.030 18.776 5.694 17.072 5.694 17.072C5.694 17.072 9.945 23.008 9.945 23.008C10.211 23.360 10.496 23.626 10.803 23.802C11.110 23.978 11.432 24.068 11.762 24.068C12.204 24.068 12.631 23.915 13.050 23.604C13.492 23.297 13.743 22.866 13.811 22.315C13.878 21.765 13.646 21.158 13.118 20.499C13.118 20.499 13.114 20.495 13.114 20.495Z" fill="#132619" />
+            </g>
+          </svg>
+
+          <div class="nav-tabs">
+            <div class="nav-tab is-on">
+              For Students
+              <div class="chev">
+                <svg width="12" height="6" viewBox="0 0 12 6" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12.000 0.000C12.000 0.000 6.000 6.000 6.000 6.000C6.000 6.000 0.000 0.000 0.000 0.000" fill="none" stroke="#227322" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+            </div>
+            <div class="nav-tab">For Colleges</div>
+            <div class="nav-tab">For Educators</div>
+          </div>
+
+          <div class="nav-login">Login</div>
+
+          <button class="nav-signup" type="button">
+            <span class="t">Sign Up</span>
+            <span class="ico">
+              <svg width="10.67" height="8" viewBox="0 0 10.67 8" xmlns="http://www.w3.org/2000/svg">
+                <path d="M0.000 4.000C0.000 4.000 10.667 4.000 10.667 4.000C10.667 4.000 6.667 0.000 6.667 0.000M10.667 4.000C10.667 4.000 6.667 8.000 6.667 8.000" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </button>
+        </div>
+
+        <!-- ================= HERO ================= -->
+        <div class="hero" id="hero">
+          <img class="illustration illustration-hero" id="heroIllustration" src="assets/018-LANDING-HERO/illustration-hero.svg" alt="" />
+          <img class="illustration illustration-quiz" id="quizIllustration" src="assets/018-LANDING-HERO/illustration-quiz-step1.svg" alt="" />
+
+          <div class="hero-stack" id="heroStack">
+            <div class="hero-text">
+              <div class="hero-eyebrow-headline">
+                <div class="pill"><span class="t">Powered by Kollegio AI</span></div>
+                <div class="hero-headline"><span class="lead">College Quiz:</span> Find Your Perfect College Match</div>
+              </div>
+              <div class="hero-copy">Answer a few questions in our college quiz, and get a list curated just for you!</div>
+            </div>
+
+            <button class="cta-btn is-pink" id="ctaGetStarted" type="button">
+              <span class="t">Get Started</span>
+              <span class="ico">
+                <svg width="16" height="12" viewBox="0 0 16 12" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M0.000 6.000C0.000 6.000 16.000 6.000 16.000 6.000C16.000 6.000 10.000 0.000 10.000 0.000M16.000 6.000C16.000 6.000 10.000 12.000 10.000 12.000" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </button>
+          </div>
+
+          <!-- ================= QUIZ — QUESTION 1 ================= -->
+          <div class="quiz-panel" id="quizPanel">
+            <div class="quiz-group">
+              <div class="quiz-progress" id="quizProgress">
+                <div class="quiz-step is-done">1</div>
+                <span class="quiz-step-line is-done"></span>
+                <div class="quiz-step">2</div>
+                <span class="quiz-step-line"></span>
+                <div class="quiz-step">3</div>
+                <span class="quiz-step-line"></span>
+                <div class="quiz-step">4</div>
+                <span class="quiz-step-line"></span>
+                <div class="quiz-step">5</div>
+                <span class="quiz-step-line"></span>
+                <div class="quiz-step">6</div>
+                <span class="quiz-step-line"></span>
+                <div class="quiz-step">7</div>
+              </div>
+              <div class="quiz-headline" id="quizHeadline">Which describes you best?</div>
+            </div>
+
+            <div class="quiz-stack">
+              <div class="quiz-cards">
+                <div class="quiz-row">
+                  <div class="quiz-card" data-card>
+                    <div class="quiz-card-top">
+                      <img class="quiz-card-icon" style="width:60px" src="assets/018-LANDING-HERO/icon-academic.png" alt="" />
+                      <span class="quiz-check">
+                        <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M4.800 0.000C4.800 0.000 13.200 0.000 13.200 0.000C14.880 0.000 15.720 0.000 16.362 0.327C16.926 0.615 17.385 1.074 17.673 1.638C18.000 2.280 18.000 3.120 18.000 4.800C18.000 4.800 18.000 13.200 18.000 13.200C18.000 14.880 18.000 15.720 17.673 16.362C17.385 16.926 16.926 17.385 16.362 17.673C15.720 18.000 14.880 18.000 13.200 18.000C13.200 18.000 4.800 18.000 4.800 18.000C3.120 18.000 2.280 18.000 1.638 17.673C1.074 17.385 0.615 16.926 0.327 16.362C0.000 15.720 0.000 14.880 0.000 13.200C0.000 13.200 0.000 4.800 0.000 4.800C0.000 3.120 0.000 2.280 0.327 1.638C0.615 1.074 1.074 0.615 1.638 0.327C2.280 0.000 3.120 0.000 4.800 0.000Z" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </span>
+                    </div>
+                    <div class="quiz-card-text">
+                      <div class="quiz-card-name">Academic Focused</div>
+                      <div class="quiz-card-desc">Focus on challenging academics<br />and top majors.</div>
+                    </div>
+                  </div>
+
+                  <div class="quiz-card is-selected" data-card>
+                    <div class="quiz-card-top">
+                      <img class="quiz-card-icon" style="width:31px" src="assets/018-LANDING-HERO/icon-social.png" alt="" />
+                      <span class="quiz-check">
+                        <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M4.500 9.000C4.500 9.000 7.500 12.000 7.500 12.000C7.500 12.000 13.500 6.000 13.500 6.000M4.800 0.000C4.800 0.000 13.200 0.000 13.200 0.000C14.880 0.000 15.720 0.000 16.362 0.327C16.926 0.615 17.385 1.074 17.673 1.638C18.000 2.280 18.000 3.120 18.000 4.800C18.000 4.800 18.000 13.200 18.000 13.200C18.000 14.880 18.000 15.720 17.673 16.362C17.385 16.926 16.926 17.385 16.362 17.673C15.720 18.000 14.880 18.000 13.200 18.000C13.200 18.000 4.800 18.000 4.800 18.000C3.120 18.000 2.280 18.000 1.638 17.673C1.074 17.385 0.615 16.926 0.327 16.362C0.000 15.720 0.000 14.880 0.000 13.200C0.000 13.200 0.000 4.800 0.000 4.800C0.000 3.120 0.000 2.280 0.327 1.638C0.615 1.074 1.074 0.615 1.638 0.327C2.280 0.000 3.120 0.000 4.800 0.000Z" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </span>
+                    </div>
+                    <div class="quiz-card-text">
+                      <div class="quiz-card-name">Social Butterfly</div>
+                      <div class="quiz-card-desc">Prioritize a vibrant campus and active social life.</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="quiz-row">
+                  <div class="quiz-card" data-card>
+                    <div class="quiz-card-top">
+                      <img class="quiz-card-icon" style="width:59px" src="assets/018-LANDING-HERO/icon-adventure.png" alt="" />
+                      <span class="quiz-check">
+                        <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M4.800 0.000C4.800 0.000 13.200 0.000 13.200 0.000C14.880 0.000 15.720 0.000 16.362 0.327C16.926 0.615 17.385 1.074 17.673 1.638C18.000 2.280 18.000 3.120 18.000 4.800C18.000 4.800 18.000 13.200 18.000 13.200C18.000 14.880 18.000 15.720 17.673 16.362C17.385 16.926 16.926 17.385 16.362 17.673C15.720 18.000 14.880 18.000 13.200 18.000C13.200 18.000 4.800 18.000 4.800 18.000C3.120 18.000 2.280 18.000 1.638 17.673C1.074 17.385 0.615 16.926 0.327 16.362C0.000 15.720 0.000 14.880 0.000 13.200C0.000 13.200 0.000 4.800 0.000 4.800C0.000 3.120 0.000 2.280 0.327 1.638C0.615 1.074 1.074 0.615 1.638 0.327C2.280 0.000 3.120 0.000 4.800 0.000Z" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </span>
+                    </div>
+                    <div class="quiz-card-text">
+                      <div class="quiz-card-name">Adventure Seeker</div>
+                      <div class="quiz-card-desc">Prioritize unique experiences and personal growth.</div>
+                    </div>
+                  </div>
+
+                  <div class="quiz-card" data-card>
+                    <div class="quiz-card-top">
+                      <img class="quiz-card-icon" style="width:53px" src="assets/018-LANDING-HERO/icon-holistic.png" alt="" />
+                      <span class="quiz-check">
+                        <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M4.800 0.000C4.800 0.000 13.200 0.000 13.200 0.000C14.880 0.000 15.720 0.000 16.362 0.327C16.926 0.615 17.385 1.074 17.673 1.638C18.000 2.280 18.000 3.120 18.000 4.800C18.000 4.800 18.000 13.200 18.000 13.200C18.000 14.880 18.000 15.720 17.673 16.362C17.385 16.926 16.926 17.385 16.362 17.673C15.720 18.000 14.880 18.000 13.200 18.000C13.200 18.000 4.800 18.000 4.800 18.000C3.120 18.000 2.280 18.000 1.638 17.673C1.074 17.385 0.615 16.926 0.327 16.362C0.000 15.720 0.000 14.880 0.000 13.200C0.000 13.200 0.000 4.800 0.000 4.800C0.000 3.120 0.000 2.280 0.327 1.638C0.615 1.074 1.074 0.615 1.638 0.327C2.280 0.000 3.120 0.000 4.800 0.000Z" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </span>
+                    </div>
+                    <div class="quiz-card-text">
+                      <div class="quiz-card-name">Holistic Explorer</div>
+                      <div class="quiz-card-desc">A mix of academics, social life, and extracurriculars.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button class="cta-btn is-dark" id="ctaNext" type="button">
+                <span class="t">Next</span>
+                <span class="ico">
+                  <svg width="16" height="12" viewBox="0 0 16 12" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M0.000 6.000C0.000 6.000 16.000 6.000 16.000 6.000C16.000 6.000 10.000 0.000 10.000 0.000M16.000 6.000C16.000 6.000 10.000 12.000 10.000 12.000" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* =========================================================================
+         ENTRANCE — nav first, then the illustration, then the text stack
+         top-to-bottom, then the CTA. .fromTo() throughout, never .from() —
+         see 012's note on why .from() silently no-ops under React
+         StrictMode's double-effect (n/a here since this is plain HTML/GSAP,
+         but keeping the convention for when this markup gets ported).
+         ========================================================================= */
+      const nav = document.querySelector('.site-nav');
+      const hero = document.getElementById('hero');
+      const heroIllustration = document.getElementById('heroIllustration');
+      const pill = document.querySelector('.pill');
+      const headline = document.querySelector('.hero-headline');
+      const copy = document.querySelector('.hero-copy');
+      const ctaGetStarted = document.getElementById('ctaGetStarted');
+
+      function resetEntrance() {
+        gsap.killTweensOf([nav, heroIllustration, pill, headline, copy, ctaGetStarted]);
+        gsap.set(nav, { opacity: 0, y: -8 });
+        gsap.set(heroIllustration, { opacity: 0, scale: 0.96, transformOrigin: '50% 100%' });
+        gsap.set([pill, headline, copy, ctaGetStarted], { opacity: 0, y: 14 });
+      }
+
+      // enterHero()'s landed state, applied instantly. Used for recording —
+      // see __recordSettle below for why the one-by-one build can't just be
+      // replayed there.
+      function settleHero() {
+        gsap.killTweensOf([nav, heroIllustration, pill, headline, copy, ctaGetStarted]);
+        gsap.set(nav, { opacity: 1, y: 0 });
+        gsap.set(heroIllustration, { opacity: 1, scale: 1, transformOrigin: '50% 100%' });
+        gsap.set([pill, headline, copy, ctaGetStarted], { opacity: 1, y: 0 });
+      }
+
+      function enterHero() {
+        resetEntrance();
+        const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+        tl.to(nav, { opacity: 1, y: 0, duration: 0.4 }, 0);
+        tl.to(heroIllustration, { opacity: 1, scale: 1, duration: 0.7, ease: 'power2.out' }, 0.1);
+        tl.to(pill, { opacity: 1, y: 0, duration: 0.4 }, 0.2);
+        tl.to(headline, { opacity: 1, y: 0, duration: 0.5 }, 0.28);
+        tl.to(copy, { opacity: 1, y: 0, duration: 0.45 }, 0.38);
+        tl.to(ctaGetStarted, { opacity: 1, y: 0, duration: 0.4 }, 0.48);
+        return tl;
+      }
+
+      /* =========================================================================
+         HERO <-> QUIZ — the "mix and match" cross-screen transition.
+
+         The nav and the hero band's own shell (background/border) never move —
+         only what's actually different between the two screens animates. Three
+         things travel independently:
+           1. Illustration: a brief non-overlapping fade-through (same call as
+              017's card panels — these share no visual anchor, so a long
+              cross-dissolve just double-exposes two unrelated drawings).
+           2. Text: outgoing copy sweeps up and out together; incoming copy
+              (headline group, then cards) arrives in its own staggered wave.
+           3. The CTA button fades in place, same as the rest of the content.
+              An earlier version FLIP-morphed a single ghost clone between
+              the two buttons' live rects to sell them as one shared element
+              — but those rects sit ~280px apart in unrelated layout contexts
+              (centered hero stack vs. left-aligned quiz column), so the
+              "shared" pill just read as an object flying across the screen.
+              Same call as #1: no real anchor between them, so no FLIP.
+         ========================================================================= */
+      const quizIllustration = document.getElementById('quizIllustration');
+      const quizGroup = document.querySelector('.quiz-group');
+      const quizCards = Array.from(document.querySelectorAll('.quiz-card'));
+      const ctaNext = document.getElementById('ctaNext');
+
+      const panels = {
+        hero: { illustration: heroIllustration, lead: [pill, headline], extra: [copy], cards: [], button: ctaGetStarted },
+        quiz: { illustration: quizIllustration, lead: [quizGroup], extra: [], cards: quizCards, button: ctaNext },
+      };
+
+      let current = 'hero';
+      let busy = false;
+
+      function goTo(nextKey) {
+        if (busy || nextKey === current || !panels[nextKey]) return;
+        busy = true;
+        const from = panels[current];
+        const to = panels[nextKey];
+
+        const tl = gsap.timeline({
+          onComplete: () => {
+            current = nextKey;
+            busy = false;
+          },
+        });
+
+        tl.to(from.illustration, { opacity: 0, scale: 0.94, duration: 0.22, ease: 'power1.in' }, 0);
+        tl.fromTo(to.illustration, { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'power2.out' }, 0.14);
+
+        const fromContent = [...from.lead, ...from.extra, ...from.cards, from.button];
+        tl.to(fromContent, { opacity: 0, y: -10, duration: 0.22, ease: 'power1.in' }, 0);
+        // visibility (not just opacity) so the outgoing button can't be
+        // clicked or tabbed to while it's faded out underneath the new panel
+        tl.set(from.button, { visibility: 'hidden' }, 0.22);
+
+        tl.fromTo(to.lead, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0.22);
+        if (to.extra.length) tl.fromTo(to.extra, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0.3);
+        if (to.cards.length) tl.fromTo(to.cards, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.05, ease: 'power3.out' }, 0.34);
+
+        // Button arrives alongside whatever's already landing last (the final
+        // staggered card, or the copy line when there are no cards) instead
+        // of on its own beat — reads as part of that wave, and keeps this
+        // transition's total duration the same as before.
+        const buttonAt = to.cards.length ? 0.34 + (to.cards.length - 1) * 0.05 : 0.3;
+        tl.set(to.button, { visibility: '' }, buttonAt);
+        tl.fromTo(to.button, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' }, buttonAt);
+
+        return tl;
+      }
+
+      function snapHero(instant) {
+        gsap.killTweensOf([
+          nav, heroIllustration, pill, headline, copy, ctaGetStarted,
+          quizIllustration, quizGroup, ctaNext, ...quizCards,
+        ]);
+        if (pendingHold) { pendingHold.kill(); pendingHold = null; }
+        current = 'hero';
+        busy = false;
+        if (instant) settleHero();
+        else resetEntrance();
+        gsap.set(quizIllustration, { opacity: 0, scale: 0.94 });
+        gsap.set(quizGroup, { opacity: 0, y: 14 });
+        gsap.set(quizCards, { opacity: 0, y: 16 });
+        gsap.set(ctaNext, { opacity: 0, y: 16 });
+        ctaGetStarted.style.visibility = '';
+        ctaNext.style.visibility = 'hidden';
+      }
+
+      // How long each screen holds before the cycle moves on. The one-by-one
+      // build (enterHero) only ever runs once, right after load — every lap
+      // after that is just goTo() cycling hero <-> quiz forever, chained off
+      // each timeline's own .then() rather than guessed at with duration
+      // constants, so recording or leaving the tab open never replays the
+      // build-up, it just keeps looping the settled hero <-> quiz beat.
+      const HOLD_ON_HERO = 1.0;
+      const HOLD_ON_QUIZ = 1.75;
+
+      // Only ever one pending hold, so a second play() (e.g. the recorder's
+      // __recordSettle landing on top of the load-fired one) replaces the
+      // loop instead of running a parallel chain that collides with it.
+      let pendingHold = null;
+      function holdThen(seconds, fn) {
+        if (pendingHold) pendingHold.kill();
+        pendingHold = gsap.delayedCall(seconds, fn);
+      }
+
+      // goTo() returns nothing while a transition is still running, so retry
+      // after the hold instead of chaining .then() onto undefined.
+      function cycle() {
+        const tl = goTo('quiz');
+        if (!tl) return holdThen(HOLD_ON_HERO, cycle);
+        tl.then(() => holdThen(HOLD_ON_QUIZ, cycleBack));
+      }
+
+      function cycleBack() {
+        const tl = goTo('hero');
+        if (!tl) return holdThen(HOLD_ON_QUIZ, cycleBack);
+        tl.then(() => holdThen(HOLD_ON_HERO, cycle));
+      }
+
+      function play() {
+        snapHero();
+        enterHero().then(() => holdThen(HOLD_ON_HERO, cycle));
+      }
+
+      ctaGetStarted.addEventListener('click', () => goTo('quiz'));
+      ctaNext.addEventListener('click', () => goTo('hero'));
+
+      // Same convention as 009/010/012/017 — beats exposed for a hand-written
+      // storyboard, plus a play() the offline recorder can chain on GSAP's clock.
+      window.__demoHero = { reset: snapHero, enterHero, play, goTo };
+
+      // Recording hook (see 011's __recordSettle for the same fix). Deliberately
+      // NOT window.__demoHero.play() — that replays the one-by-one build, so the
+      // recording's first frame would be the blank pre-entrance state with
+      // everything fading in over the following beats, which is exactly the
+      // "loading" look a recording shouldn't have. Settle straight into the
+      // landed hero instead, then hand off to the same infinite loop.
+      window.__recordSettle = function () {
+        snapHero(true);
+        holdThen(HOLD_ON_HERO, cycle);
+      };
+
+      snapHero();
+      window.addEventListener('load', () => {
+        if (!window.__capture) gsap.delayedCall(0.2, () => window.__demoHero.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

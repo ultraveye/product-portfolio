@@ -7,6 +7,11 @@ export function getStaticPaths() {
   return projects.map((project) => ({ params: { slug: project.slug }, props: { project } }));
 }
 const { project: p } = Astro.props;
+// Intro and outcome text may hold [label](https://link) links; everything else is escaped
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const rich = (t: string) => esc(t).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+const outcomeHtml = rich(p.outcome);
+const overviewHtml = rich(p.overview);
 const i = projects.findIndex((x) => x.slug === p.slug);
 const next = projects[(i + 1) % projects.length];
 
@@ -36,12 +41,12 @@ const slides = p.images?.length
     <header class="card ph-head" style="--i:0">
       <p class="eyebrow">{p.year} · {p.role}</p>
       <h1>{p.title}</h1>
-      <p class="lede">{p.overview}</p>
+      <p class="lede" set:html={overviewHtml} />
       <dl class="facts">
         <div><dt>Role</dt><dd>{p.role}</dd></div>
         <div><dt>Type</dt><dd>{categories[p.category]}</dd></div>
         {p.industry && <div><dt>Industry</dt><dd>{p.industry}</dd></div>}
-        {p.website && <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.website}</a></dd></div>}
+        {p.website && <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.websiteLabel ?? p.website}</a></dd></div>}
       </dl>
       <ul class="tags"><li class="cat-tag" data-cat={p.category}>{categories[p.category]}</li>{p.badge && <li class="cat-tag badge">{p.badge}</li>}{p.tags.map((t) => <li>{t}</li>)}</ul>
     </header>
@@ -49,7 +54,7 @@ const slides = p.images?.length
     <section class="card ph-body" style="--i:1">
       <div><h2>Problem</h2><p>{p.problem}</p></div>
       <div><h2>Process</h2><ol>{p.process.map((s) => <li>{s}</li>)}</ol></div>
-      <div><h2>Outcome</h2><p>{p.outcome}</p></div>
+      <div><h2>Outcome</h2><p set:html={outcomeHtml} /></div>
       {p.metrics.length > 0 && <dl class="metrics">{p.metrics.map((m) => <div><dt>{m.value}</dt><dd>{m.label}</dd></div>)}</dl>}
     </section>
 
@@ -57,7 +62,7 @@ const slides = p.images?.length
       <div class="track" tabindex="0">
         {slides.map((s: any) => (
           <figure class={`slide ${s.kind}`} data-group={s.group}>
-            {s.img ? <img src={s.img} alt="" draggable="false" /> :
+            {s.img ? (/\.mp4$/i.test(s.img) ? <video src={s.img} muted loop playsinline preload="metadata" aria-hidden="true"></video> : <img src={s.img} alt="" draggable="false" />) :
               s.kind === 'phone' ? <div class="mock"><div class="scr"><i></i><b></b><b class="s"></b><span></span><span></span></div></div> :
               s.kind === 'wide' ? <div class="pnl"><h4>{p.title}</h4><p>{p.summary}</p><em>I understand</em></div> :
               s.kind === 'swatch' ? <div class="swt"><u style="background:var(--c1)"><b>01</b></u><u style="background:var(--c2)"><b>02</b></u><u style="background:#0e0e0e"><b>Pure Black</b></u><u style="background:#f4f1ea;color:#111"><b>Off-White</b></u></div> :
@@ -88,6 +93,17 @@ const slides = p.images?.length
     track.style.paddingLeft = track.style.paddingRight = track.style.scrollPaddingLeft = pad + 'px';
   };
   align(); addEventListener('resize', align);
+
+  // Clips only play while they are on screen
+  const clips = [...root.querySelectorAll<HTMLVideoElement>('video')];
+  if (clips.length) {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const vio = new IntersectionObserver((es) => es.forEach((e) => {
+      const v = e.target as HTMLVideoElement;
+      if (e.isIntersecting && !calm) v.play().catch(() => {}); else v.pause();
+    }), { root: track, threshold: 0.4 });
+    clips.forEach((v) => vio.observe(v));
+  }
 
   // Drag to scroll with a mouse (touch already scrolls natively)
   let down = false, sx = 0, sl = 0;

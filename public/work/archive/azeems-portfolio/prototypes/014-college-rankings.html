@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rankings Route / Kollegio</title>
+    <meta name="description" content="A desktop route change on Kollegio's college rankings, framed in a macOS Chrome window. Nothing is selected until you pick one; take Best colleges and the dark hero panel unfolds into the page and drains to cream, the campus illustration flies into the new masthead, and the chip you chose lands as the last breadcrumb — filters and result cards arriving behind it. Address, tab title and the Back button all commit mid-flight, and that Back button is a real way home." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* =========================================================================
+         BROWSER — the reason this study exists.
+
+         Both source frames are authored at 1200 wide, so the page renders 1:1:
+         a result card is its designed 764px, which is 64% of the page width —
+         big enough to read every stat, small enough that it still reads as a row
+         in a list rather than a poster. Scaling the page down to fit a smaller
+         stage is what makes these cards look like postage stamps, so we don't.
+
+         The chrome is a real macOS Chrome window because the artboards are NAMED
+         for their URLs (/colleges/rankings/ →
+         /colleges/rankings/best-colleges-for-engineering/). The address and the
+         tab title changing is part of the transition, not decoration — and the
+         browser's own Back button is wired to the route, so the way home is the
+         one every visitor would actually reach for.
+         ========================================================================= */
+      .browser {
+        width: 1200px;
+        height: 934px;            /* 84px chrome + 850px viewport */
+        border-radius: 12px;
+        overflow: clip;
+        position: relative;
+        background: #F2EFE5;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        box-shadow: 0 1px 0 #13261914, 0 18px 50px -18px #13261933;
+      }
+
+      /* ---- Chrome's own palette, not the site's. A browser frame that picked up
+             the brand's cream would stop reading as a browser. ---- */
+      .chrome { position: absolute; left: 0; top: 0; width: 1200px; height: 84px; }
+      /* Browser chrome keeps the OS font — real browser UI is not set in the
+         brand face, same reasoning as it keeping its own neutral palette. */
+      .chrome, .chrome * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
+      /* Tab strip */
+      .cr-strip { position: relative; height: 40px; background: #DEE1E6; }
+      .cr-lights { position: absolute; left: 20px; top: 14px; display: flex; gap: 8px; }
+      .cr-lights i { width: 12px; height: 12px; border-radius: 90px; display: block; }
+      .cr-lights .r { background: #FF5F57; }
+      .cr-lights .y { background: #FEBC2E; }
+      .cr-lights .g { background: #28C840; }
+
+      .cr-tab {
+        position: absolute; left: 88px; bottom: 0; width: 252px; height: 34px;
+        background: #FFFFFF; border-radius: 10px 10px 0 0;
+        display: flex; align-items: center; gap: 8px; padding: 0 8px 0 11px;
+      }
+      .cr-tab .cr-fav { flex-shrink: 0; width: 16px; height: 16px; }
+      /* The title is a fixed-width clipped lane: the two titles crossfade in
+         place, and a real tab never resizes itself mid-navigation either. */
+      .cr-tab .cr-title { position: relative; flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-tab .cr-title span {
+        position: absolute; left: 0; top: 0; width: 100%;
+        font-size: 12px; line-height: 16px; color: #3C4043;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .cr-tab .cr-x { flex-shrink: 0; width: 16px; height: 16px; }
+      .cr-new { position: absolute; left: 350px; top: 7px; width: 26px; height: 26px; border-radius: 90px; display: flex; align-items: center; justify-content: center; }
+
+      /* Toolbar */
+      .cr-bar {
+        position: relative; height: 44px; background: #FFFFFF;
+        display: flex; align-items: center; gap: 2px; padding: 0 8px;
+        border-bottom: 1px solid #E1E3E6;
+      }
+      .cr-btn {
+        flex-shrink: 0; width: 32px; height: 32px; border-radius: 90px;
+        display: flex; align-items: center; justify-content: center;
+      }
+      /* A browser button you can't use is drawn, not hidden — the pair of arrows
+         is how a page tells you whether there is anywhere to go. */
+      .cr-btn.is-off { opacity: 0.34; }
+      .cr-btn.is-live { cursor: pointer; }
+
+      .cr-omni {
+        flex: 1 1 auto; min-width: 0; height: 32px; margin: 0 8px;
+        border-radius: 90px; background: #F1F3F4;
+        display: flex; align-items: center; gap: 10px; padding: 0 12px;
+      }
+      .cr-url { position: relative; flex: 1 1 auto; min-width: 0; height: 16px; overflow: clip; }
+      .cr-url span {
+        position: absolute; left: 0; top: 0;
+        font-size: 13px; line-height: 16px; white-space: pre; color: #5F6368;
+      }
+      /* Chrome keeps the domain at full strength and drops the path back. */
+      .cr-url span b { font-weight: 400; color: #202124; }
+
+      .cr-avatar {
+        flex-shrink: 0; width: 28px; height: 28px; border-radius: 90px;
+        background: #E8EAED; display: flex; align-items: center; justify-content: center;
+        margin-left: 2px;
+      }
+
+      .viewport {
+        position: absolute; left: 0; top: 84px;
+        width: 1200px; height: 850px;
+        overflow: clip;
+        background: #F2EFE5;
+      }
+
+      /* ---- Layers. The hub's hero panel morphs into the category page's
+             masthead band, so the category content has to sit ABOVE it, and the
+             campus illustration — the one thing both pages share — above both. -- */
+      .layer { position: absolute; inset: 0; }
+      .l-hub    { z-index: 1; }
+      .l-cat    { z-index: 2; }
+      .l-flight { z-index: 3; }
+      .l-nav    { z-index: 4; }
+
+      /* =========================================================================
+         NAVIGATION — identical on both frames, so it is drawn once and never
+         animates. That is what makes this read as a route change inside one site
+         rather than two screens being swapped.
+         ========================================================================= */
+      .nav {
+        position: absolute; left: 0; top: 0; width: 1200px; height: 64px;
+        background: #F2EFE5;
+        border-bottom: 1px solid #13261980;
+      }
+      .nav .mark { position: absolute; left: 24px; top: 20px; width: 129px; height: 24px; }
+      .nav-menu {
+        position: absolute; left: calc(50% - 0.5px); top: calc(50% + 0.5px); translate: -50% -50%;
+        display: flex; align-items: center; gap: 24px;
+      }
+      .nav-menu > div { display: flex; align-items: center; }
+      .nav-item {
+        font-size: 16px; font-weight: 700; line-height: 75%;
+        text-align: center; width: max-content; color: #13261980;
+      }
+      .nav-item.is-on { color: #227322; }
+      .ico { position: relative; overflow: clip; flex-shrink: 0; display: block; }
+      .ico-24 { width: 24px; height: 24px; }
+      .ico-16 { width: 16px; height: 16px; }
+      .ico-32 { width: 32px; height: 32px; }
+      .ico-20 { width: 20px; height: 20px; }
+      .nav .login {
+        position: absolute; left: 1008px; top: calc(50% + 0.5px); translate: 0 -50%;
+        width: max-content; color: #227322;
+        font-size: 16px; font-weight: 700; line-height: 75%;
+        text-decoration: underline 1px; text-underline-position: from-font;
+      }
+      .nav .signup {
+        position: absolute; right: 24px; top: 16px; height: 32px;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        padding: 10px 10px 10px 12px; border-radius: 4px; background: #132619;
+        color: #F2EFE5; font-size: 16px; font-weight: 700; line-height: 75%;
+      }
+
+      /* =========================================================================
+         HUB — /colleges/rankings/
+         ========================================================================= */
+      .hub-head {
+        position: absolute; left: 48px; top: 88px; width: 473px;
+        display: flex; align-items: flex-start; gap: 8px;
+      }
+      .hub-head .t { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 95%; width: max-content; }
+
+      .tabs {
+        position: absolute; left: 48px; top: 142px; width: 1104px;
+        display: flex; align-items: flex-end;
+        border-bottom: 1px solid #D0D4D1;
+      }
+      .tab {
+        height: 53px; display: flex; align-items: center; justify-content: center;
+        gap: 4px; padding: 12px 24px;
+      }
+      .tab > div { display: flex; align-items: center; gap: 8px; }
+      .tab .t { font-size: 14px; font-weight: 700; line-height: 140%; text-align: center; width: max-content; color: #132619A6; }
+      .tab.is-on { border-bottom: 2px solid #132619; }
+      .tab.is-on .t { color: #132619; }
+
+      /* The panel. Everything about it is animated — position, size, radius and
+         fill — because it is the hinge of the whole transition. */
+      .panel {
+        position: absolute; left: 48px; top: 219px;
+        width: 1104px; height: 350px;
+        background: #132619; border-radius: 12px;
+        overflow: clip;
+      }
+      /* ---- Hero stack.
+
+           The source frame's own numbers put the sub's third line and the
+           "Browse rankings by category" label on the same y — they touch — while
+           54px of nothing sits under the headline and the last chip row runs off
+           the bottom edge. The panel is 350 tall and the content wanted 369.
+
+           Re-set as one stack instead: 32 top, 31 bottom, and the label pulled
+           close to the chips it names rather than floating between the two. ---- */
+      .hero-h {
+        position: absolute; left: 352px; top: 32px; width: max-content;
+        color: #F9F7F2; font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 95%;
+      }
+      .hero-s {
+        position: absolute; left: 352px; top: 98px; width: 467px;
+        color: #F2EFE599; font-size: 24px; font-weight: 700; line-height: 100%;
+      }
+      .hero-k {
+        position: absolute; left: 352px; top: 200px; width: max-content;
+        color: #F2EFE599; font-size: 16px; font-weight: 700; line-height: 120%;
+      }
+      /* The rule measures the stack it sits beside, so it has to be re-cut too. */
+      .hero-rule { position: absolute; left: 311.5px; top: 32px; width: 1px; height: 287px; transform-origin: 50% 0%; }
+
+      /* ---- 2026 badge ---- */
+      .motif { position: absolute; left: 10px; top: 30.005px; width: 290.55px; height: 290.55px; }
+      .motif-core { position: absolute; left: 68.55px; top: 57.55px; width: 158.45px; height: 158.45px; overflow: clip; }
+      .motif-year {
+        position: absolute; left: 53.39px; top: 28.42px; width: max-content;
+        color: #F9F7F2; font-size: 20.67px; font-weight: 700; line-height: 75%;
+        text-align: center; text-transform: uppercase;
+      }
+
+      /* ---- Category chips. Widened from the source's 485 to 528 — the extra
+             43px is what turns three rows into two, so the set stops being
+             guillotined by the panel's bottom edge. It still stops 21px short of
+             the campus illustration's box. ---- */
+      .chips {
+        position: absolute; left: 352px; top: 231px; width: 528px;
+        display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 16px;
+      }
+      .chip {
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+        padding: 8px 12px; border-radius: 60px;
+        background: #F2EFE526;
+        outline: 1px solid #F2EFE54D; outline-offset: -1px;
+        white-space: pre;
+      }
+      .chip .lab { font-size: 14px; font-weight: 700; line-height: 140%; color: #F2EFE5; width: max-content; }
+      /* Nothing is selected at rest — the row is a set of choices, and picking
+         one is the first beat of the transition rather than its starting state.
+         The chip you pick is drawn once in the flight layer so it can leave the
+         panel (which clips) on its way to the breadcrumb; the copy that sits in
+         the row is invisible and exists only to hold the slot open, so the row
+         wraps exactly as it would with the real chip in it. */
+      .chip.is-ghost { visibility: hidden; }
+
+      .flier { position: absolute; cursor: pointer; }
+      .flier .pill {
+        position: absolute; inset: 0; border-radius: 60px;
+        background: #F2EFE526;
+        outline: 1px solid #F2EFE54D; outline-offset: -1px;
+      }
+      .flier .lab {
+        position: absolute; left: 12px; top: 50%; translate: 0 -50%;
+        transform-origin: 0% 50%;
+        font-size: 14px; font-weight: 700; line-height: 140%; color: #F2EFE5;
+        white-space: pre;
+      }
+
+      /* ---- Campus illustration — the shared element, and the same artwork on
+             both routes. It arrives already cropped to what a panel shows, with
+             the drawing running to all four edges, so it is placed to bleed off
+             the right rather than sat inside a margin: the window is the frame,
+             the picture fills it, and the whole thing just grows on the way to
+             the category page.
+
+             object-fit keeps that honest — the window's proportions drift by
+             about a percent between the two routes, and cover absorbs it instead
+             of stretching the building. ---- */
+      .house { position: absolute; overflow: clip; }
+      .house img {
+        display: block; width: 100%; height: 100%;
+        object-fit: cover; object-position: right center;
+      }
+
+      /* ---- Best by State ---- */
+      .state { position: absolute; left: 49px; top: 593px; width: 1112px; }
+      .state-head { width: 1104px; height: 24px; display: flex; align-items: center; justify-content: space-between; }
+      .state-head .l { display: flex; align-items: center; gap: 8px; width: 655px; }
+      .state-head .h { font-size: 24px; font-weight: 700; line-height: 100%; width: max-content; }
+      .state-head .d { font-size: 12px; font-weight: 700; line-height: 150%; color: #132619A6; width: max-content; }
+      .state-head .r { display: flex; align-items: center; gap: 16px; }
+      .state-head .less { font-size: 16px; font-weight: 700; line-height: 120%; color: #227322; width: max-content; }
+      .state-head .arrows { display: flex; align-items: center; gap: 11px; }
+
+      .cat-card {
+        position: absolute; width: 356px; height: 176px;
+        background: #F9F7F2; border: 1px solid #13261940; border-radius: 8px;
+        overflow: clip;
+      }
+      .cat-card .flag { position: absolute; left: 23px; top: 23px; width: 67px; height: 67px; border-radius: 80px; overflow: clip; }
+      .cat-card .flag img { position: absolute; left: -17px; top: 0; width: 101px; height: 67px; object-fit: cover; display: block; }
+      .cat-card .copy { position: absolute; left: 23px; top: 103px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .cat-card .n { font-size: 24px; font-weight: 700; line-height: 100%; width: max-content; }
+      .cat-card .s { font-size: 16px; font-weight: 700; line-height: 120%; color: #132619A6; }
+
+      /* =========================================================================
+         CATEGORY — /colleges/rankings/best-colleges-for-engineering/
+         ========================================================================= */
+      .crumbs { position: absolute; left: 24px; top: 88px; display: flex; align-items: center; }
+      .crumb { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 8px 4px 0; }
+      .crumb div { font-size: 16px; font-weight: 700; line-height: 120%; width: max-content; color: #132619A6; }
+      .crumb.is-here div { color: #132619; }
+      /* The tail is the landing pad for the flown chip: always laid out, painted
+         only at the handoff. Its opacity is GSAP's to drive, so it can trade
+         places with the flown word — same word, same size, same spot, and the
+         chip's sentence case becomes the crumb's title case unseen. */
+      .crumb-tail { display: inline-block; }
+
+      .cat-h { position: absolute; left: 24px; top: 139px; width: max-content; font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 95%; }
+      .cat-s { position: absolute; left: 24px; top: 193px; width: 720px; font-size: 24px; font-weight: 700; line-height: 100%; color: #132619A6; }
+      .cat-n { position: absolute; left: 24px; top: 305px; width: max-content; font-size: 16px; font-weight: 700; line-height: 120%; color: #132619A6; }
+
+      /* ---- Filter rail ---- */
+      .rail {
+        position: absolute; left: 24px; top: 340px; width: 364px; height: 510px;
+        padding: 24px 16px 16px 0; border-right: 1px solid #D0D4D1;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
+      }
+      .rail-sec { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .rail-sec.is-ruled { border-bottom: 1px solid #D0D4D1; padding-bottom: 8px; gap: 12px; }
+      .rail-h { font-size: 24px; font-weight: 700; line-height: 100%; width: max-content; }
+      .rail-row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; }
+      .rail-lab { font-size: 14px; font-weight: 700; line-height: 140%; width: max-content; }
+      .rail-lab.is-muted { color: #132619A6; }
+      .rail-clear { font-size: 14px; font-weight: 700; line-height: 140%; color: #227322; width: max-content; }
+      .select {
+        align-self: stretch; display: flex; align-items: center; justify-content: space-between;
+        padding: 8px 12px; border-radius: 8px; background: #FFFFFF;
+        box-shadow: inset 0 0 0 0.5px #D0D4D1, 0 0 0 0.5px #D0D4D1;
+      }
+      .select .v { font-size: 12px; font-weight: 700; line-height: 150%; width: max-content; }
+      .switch { position: relative; flex-shrink: 0; width: 36px; height: 20px; }
+      .switch i { position: absolute; inset: 0; border-radius: 360px; background: #1326191A; display: block; }
+      .switch b { position: absolute; left: 1px; top: 1px; width: 18px; height: 18px; border-radius: 360px; background: #FFFFFF; box-shadow: 0 1px 2px #13261926; display: block; }
+      .check { position: relative; flex-shrink: 0; width: 20px; height: 20px; border-radius: 4px; overflow: clip; }
+      .check i { position: absolute; left: 1.665px; top: 1.665px; width: 16.67px; height: 16.67px; border-radius: 3px; background: #227322; display: block; }
+      .slider { align-self: stretch; position: relative; height: 16px; flex-shrink: 0; }
+      .slider .track { position: absolute; left: 0; top: 6px; width: 348px; height: 4px; border-radius: 72px; background: #77CC5B; opacity: 0.5; }
+      .slider .fill  { position: absolute; left: 0; top: 6px; width: 13.35px; height: 4px; border-radius: 72px; background: #227322; }
+      .slider .knob  { position: absolute; left: 5px; top: 0; width: 16px; height: 16px; border-radius: 90px; background: #227322; }
+      .rail-hint { font-size: 14px; font-weight: 700; line-height: 140%; color: #132619A6; width: max-content; }
+      .rail-col { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+      .rec {
+        align-self: stretch; display: flex; align-items: center; justify-content: space-between;
+        padding: 8px; border-radius: 8px; background: #FFFFFF;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+      }
+      .rec .l { display: flex; align-items: center; gap: 8px; }
+      .rec .t { width: 147px; font-size: 14px; font-weight: 700; line-height: 105%; white-space: pre-wrap; }
+      .rec .go { position: relative; flex-shrink: 0; width: 32px; height: 32px; border-radius: 66.6667px; background: #132619; border: 0.666667px solid #1326194D; overflow: clip; }
+
+      /* ---- Result cards ---- */
+      .row {
+        position: absolute; left: 412px; width: 764px; height: 199px;
+        background: #F9F7F2; border: 1px solid #13261940; border-radius: 8px;
+        overflow: clip;
+      }
+      .row .head { position: absolute; left: 23px; top: 23px; display: flex; align-items: center; gap: 12px; }
+      .row .crest { flex-shrink: 0; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+      .row .crest img { display: block; flex-shrink: 0; }
+      .row .meta { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .row .rank { color: #227322; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; line-height: 140%; text-transform: uppercase; width: max-content; }
+      .row .name { width: 244px; font-size: 24px; font-weight: 700; line-height: 100%; }
+      .row .place { width: 244px; color: #132619A6; font-size: 16px; font-weight: 700; line-height: 120%; }
+      .row .heart { position: absolute; left: 715px; top: 23px; }
+      .row .rule { position: absolute; left: 23px; bottom: 89px; width: 716.5px; height: 1px; background: #D0D4D1; }
+      .row .stats { position: absolute; left: 23px; top: 123px; display: flex; align-items: center; gap: 40px; }
+      .row .stat { flex-shrink: 0; height: 51px; display: flex; flex-direction: column; align-items: flex-start; }
+      .row .stat .k { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; line-height: 125%; }
+      /* The source clips "University" mid-word inside its 140px column. Letting
+         the value run into the 40px gutter instead keeps the word whole without
+         moving any column off its lane. */
+      .row .stat .v { color: #227322; font-size: 32px; font-weight: 700; letter-spacing: -0.02em; line-height: 113%; white-space: pre; }
+      .row .stat.w100 { width: 100px; }
+      .row .stat.w140 { width: 140px; }
+      .row .stat.w100 .k, .row .stat.w100 .v { width: 100px; }
+      .row .stat.w140 .k { width: 140px; }
+    </style>
+  </head>
+  <body>
+    <div class="browser" id="browser">
+      <!-- ================= BROWSER CHROME ================= -->
+      <div class="chrome">
+        <div class="cr-strip">
+          <div class="cr-lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+
+          <div class="cr-tab">
+            <svg class="cr-fav" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <g transform="matrix(1 0 0 1 0 0.665)">
+                <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" fill="#132619" />
+                <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" fill="#132619" />
+                <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" fill="#132619" />
+                <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" fill="#132619" />
+                <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" fill="#132619" />
+                <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" fill="#132619" />
+              </g>
+            </svg>
+            <div class="cr-title">
+              <span id="tabHub">2026 College Rankings by Kollegio</span>
+              <span id="tabCat" style="opacity:0">Best Colleges for Engineering — Kollegio</span>
+            </div>
+            <svg class="cr-x" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </div>
+
+          <div class="cr-new">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2.2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="cr-bar">
+          <!-- Back lights up when there is somewhere to go back to, and is the
+               browser's own way home. -->
+          <div class="cr-btn is-off" id="navBack">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+          </div>
+          <div class="cr-btn is-off" id="navFwd">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
+          </div>
+          <div class="cr-btn">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />
+            </svg>
+          </div>
+
+          <div class="cr-omni">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
+            </svg>
+            <div class="cr-url">
+              <span id="urlHub"><b>kollegio.com</b>/colleges/rankings/</span>
+              <span id="urlCat" style="opacity:0"><b>kollegio.com</b>/colleges/rankings/best-colleges-for-engineering/</span>
+            </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2.5l2.9 5.88 6.5.95-4.7 4.58 1.11 6.47L12 17.32 6.19 20.38 7.3 13.91 2.6 9.33l6.5-.95z" />
+            </svg>
+          </div>
+
+          <div class="cr-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F1F1F" stroke-width="1.8" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M15.5 2A2.5 2.5 0 0 1 18 4.5V7h2.5a2.5 2.5 0 0 1 0 5H18v2.5a2.5 2.5 0 0 1-2.5 2.5H13v-2.5a2.5 2.5 0 0 0-5 0V17H5.5A2.5 2.5 0 0 1 3 14.5V12h2.5a2.5 2.5 0 0 0 0-5H3V4.5A2.5 2.5 0 0 1 5.5 2H8v2.5a2.5 2.5 0 0 0 5 0V2z" />
+            </svg>
+          </div>
+          <div class="cr-avatar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5F6368" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </div>
+          <div class="cr-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#1F1F1F" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="12" cy="5" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="12" cy="19" r="1.75" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <!-- ================= HUB ================= -->
+        <div class="layer l-hub" id="hub">
+          <div class="hub-head" id="hubHead">
+            <div class="ico ico-32">
+              <svg viewBox="0 0 24 23.97" preserveAspectRatio="none" style="position:absolute;left:12.5%;top:12.6016%;width:75%;height:74.8984%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                <path d="M24.000 20.767C24.000 20.767 24.000 21.834 24.000 21.834C24.000 22.581 24.000 22.954 23.855 23.239C23.727 23.490 23.523 23.694 23.272 23.822C22.987 23.967 22.613 23.967 21.867 23.967C21.867 23.967 2.133 23.967 2.133 23.967C1.387 23.967 1.013 23.967 0.728 23.822C0.477 23.694 0.273 23.490 0.145 23.239C-0.000 22.954 -0.000 22.581 0.000 21.834C0.000 21.834 0.000 20.767 0.000 20.767C0.000 20.021 0.000 19.647 0.145 19.362C0.273 19.111 0.477 18.907 0.728 18.779C1.013 18.634 1.387 18.634 2.133 18.634C2.133 18.634 21.867 18.634 21.867 18.634C22.613 18.634 22.987 18.634 23.272 18.779C23.523 18.907 23.727 19.111 23.855 19.362C24.000 19.647 24.000 20.021 24.000 20.767ZM24.000 4.345C24.000 4.345 24.000 5.834 24.000 5.834C24.000 6.581 24.000 6.954 23.855 7.239C23.727 7.490 23.523 7.694 23.272 7.822C22.987 7.967 22.613 7.967 21.867 7.967C21.867 7.967 2.133 7.967 2.133 7.967C1.387 7.967 1.013 7.967 0.728 7.822C0.477 7.694 0.273 7.490 0.145 7.239C-0.000 6.954 -0.000 6.581 0.000 5.834C0.000 5.834 0.000 4.345 0.000 4.345C0.000 3.735 0.000 3.430 0.108 3.178C0.204 2.955 0.358 2.763 0.554 2.622C0.776 2.462 1.074 2.395 1.671 2.263C1.671 2.263 11.537 0.070 11.537 0.070C11.710 0.032 11.796 0.013 11.884 0.005C11.961 -0.002 12.039 -0.002 12.116 0.005C12.204 0.013 12.290 0.032 12.463 0.070C12.463 0.070 22.329 2.263 22.329 2.263C22.926 2.395 23.224 2.462 23.446 2.622C23.642 2.763 23.796 2.955 23.892 3.178C24.000 3.430 24.000 3.735 24.000 4.345ZM2.667 7.967C2.667 7.967 2.667 18.634 2.667 18.634M8.667 7.967C8.667 7.967 8.667 18.634 8.667 18.634M15.333 7.967C15.333 7.967 15.333 18.634 15.333 18.634M21.333 7.967C21.333 7.967 21.333 18.634 21.333 18.634" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <div class="t">Colleges</div>
+          </div>
+
+          <div class="tabs" id="tabs">
+            <div class="tab">
+              <div>
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 12 12" style="position:absolute;left:12.5%;top:12.5%;width:75%;height:75%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12.000 12.000C12.000 12.000 9.667 9.667 9.667 9.667M11.333 5.667C11.333 8.796 8.796 11.333 5.667 11.333C2.537 11.333 0.000 8.796 0.000 5.667C0.000 2.537 2.537 0.000 5.667 0.000C8.796 0.000 11.333 2.537 11.333 5.667Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">College search</div>
+              </div>
+            </div>
+            <div class="tab">
+              <div>
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 13.33 13.33" style="position:absolute;left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M6.667 13.333C6.667 13.333 5.325 9.846 5.325 9.846C5.137 9.357 5.043 9.113 4.897 8.907C4.768 8.725 4.608 8.566 4.426 8.436C4.221 8.290 3.976 8.196 3.487 8.008C3.487 8.008 0.000 6.667 0.000 6.667C0.000 6.667 3.487 5.325 3.487 5.325C3.976 5.137 4.221 5.043 4.426 4.897C4.608 4.768 4.768 4.608 4.897 4.426C5.043 4.221 5.137 3.976 5.325 3.487C5.325 3.487 6.667 0.000 6.667 0.000C6.667 0.000 8.008 3.487 8.008 3.487C8.196 3.976 8.290 4.221 8.436 4.426C8.566 4.608 8.725 4.768 8.907 4.897C9.113 5.043 9.357 5.137 9.846 5.325C9.846 5.325 13.333 6.667 13.333 6.667C13.333 6.667 9.846 8.008 9.846 8.008C9.357 8.196 9.113 8.290 8.907 8.436C8.725 8.566 8.566 8.725 8.436 8.907C8.290 9.113 8.196 9.357 8.008 9.846C8.008 9.846 6.667 13.333 6.667 13.333Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">College quiz</div>
+              </div>
+            </div>
+            <div class="tab is-on">
+              <div>
+                <div class="ico ico-16">
+                  <svg viewBox="0 0 13.33 13.33" style="position:absolute;left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M3.630 0.000C3.630 0.000 9.704 0.000 9.704 0.000C9.980 0.000 10.118 0.000 10.228 0.040C10.413 0.108 10.559 0.253 10.626 0.439C10.667 0.549 10.667 0.687 10.667 0.963C10.667 0.963 10.667 4.667 10.667 4.667C10.667 6.876 8.876 8.667 6.667 8.667C4.458 8.667 2.667 6.876 2.667 4.667C2.667 4.667 2.667 0.963 2.667 0.963C2.667 0.687 2.667 0.549 2.707 0.439C2.774 0.253 2.920 0.108 3.105 0.040C3.216 0.000 3.354 0.000 3.630 0.000ZM5.704 10.667C5.704 10.667 7.630 10.667 7.630 10.667C8.939 10.667 10.000 11.728 10.000 13.037C10.000 13.201 9.867 13.333 9.704 13.333C9.704 13.333 3.630 13.333 3.630 13.333C3.466 13.333 3.333 13.201 3.333 13.037C3.333 11.728 4.395 10.667 5.704 10.667ZM10.667 1.333C10.667 1.333 12.333 1.333 12.333 1.333C12.644 1.333 12.799 1.333 12.922 1.384C13.085 1.452 13.215 1.582 13.283 1.745C13.333 1.867 13.333 2.023 13.333 2.333C13.333 2.333 13.333 2.667 13.333 2.667C13.333 3.287 13.333 3.597 13.265 3.851C13.080 4.541 12.541 5.080 11.851 5.265C11.597 5.333 11.287 5.333 10.667 5.333M2.667 1.333C2.667 1.333 1.000 1.333 1.000 1.333C0.689 1.333 0.534 1.333 0.412 1.384C0.248 1.452 0.118 1.582 0.051 1.745C0.000 1.867 0.000 2.023 0.000 2.333C0.000 2.333 0.000 2.667 0.000 2.667C0.000 3.287 0.000 3.597 0.068 3.851C0.253 4.541 0.792 5.080 1.482 5.265C1.737 5.333 2.047 5.333 2.667 5.333M6.667 8.667C6.667 8.667 6.667 10.667 6.667 10.667" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="t">College rankings 2026</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- The panel: dark card on the hub, the page's masthead band by the
+               end of the route change. -->
+          <div class="panel" id="panel">
+            <div class="hero-h" id="heroH">2026 College Rankings by Kollegio</div>
+            <div class="hero-s" id="heroS">Based on 4,000+ colleges, real admissions outcomes, and student data — not surveys.</div>
+            <div class="hero-k" id="heroK">Browse rankings by category</div>
+
+            <svg class="hero-rule" id="heroRule" viewBox="0 0 1 292" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+              <path d="M0.000 292.000C0.000 292.000 0.000 0.000 0.000 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(119 204 91 / 10%)" stroke-width="4" stroke-linecap="round" />
+            </svg>
+
+            <div class="motif" id="motif">
+              <div class="motif-core">
+                <svg viewBox="0 0 285.21 285.21" style="position:absolute;left:-60.7387px;top:-64.5189px;width:285.21px;height:285.21px;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path transform="matrix(1 0 0 1 63.38 64.519)" d="M79.224 0.000L95.628 18.004L118.837 10.614L124.040 34.408L147.835 39.612L140.444 62.821L158.449 79.224L140.444 95.628L147.835 118.837L124.040 124.040L118.837 147.835L95.628 140.444L79.224 158.449L62.821 140.444L39.612 147.835L34.408 124.040L10.614 118.837L18.004 95.628L0.000 79.224L18.004 62.821L10.614 39.612L34.408 34.408L39.612 10.614L62.821 18.004Z" fill-rule="nonzero" fill="#E54D00" />
+                  <path transform="matrix(1 0 0 1 42.253 43.392)" d="M105.451 18.942C105.451 18.942 120.848 76.127 120.848 76.127C121.337 77.945 122.757 79.364 124.575 79.854C124.575 79.854 181.760 95.251 181.760 95.251C184.066 95.872 185.669 97.963 185.669 100.351C185.669 102.739 184.066 104.830 181.760 105.451C181.760 105.451 124.575 120.848 124.575 120.848C122.757 121.337 121.337 122.757 120.848 124.575C120.848 124.575 105.451 181.760 105.451 181.760C104.830 184.066 102.739 185.669 100.351 185.669C97.963 185.669 95.872 184.066 95.251 181.760C95.251 181.760 79.854 124.575 79.854 124.575C79.364 122.757 77.945 121.337 76.127 120.848C76.127 120.848 18.942 105.451 18.942 105.451C16.636 104.830 15.033 102.739 15.033 100.351C15.033 97.963 16.636 95.872 18.942 95.251C18.942 95.251 76.127 79.854 76.127 79.854C77.945 79.364 79.364 77.945 79.854 76.127C79.854 76.127 95.251 18.942 95.251 18.942C95.872 16.636 97.963 15.033 100.351 15.033C102.739 15.033 104.830 16.636 105.451 18.942Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 10%)" stroke-width="5.282" style="opacity:0.5" />
+                  <path transform="matrix(0.707 0.707 -0.707 0.707 142.604 0)" d="M100.836 0.000L122.227 79.446L201.672 100.836L122.227 122.227L100.836 201.672L79.446 122.227L0.000 100.836L79.446 79.446Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 10%)" stroke-width="5.282" style="opacity:0.5" />
+                </svg>
+                <div class="motif-year">2026</div>
+                <svg viewBox="0 0 54 41" style="position:absolute;left:59.45px;top:60.45px;width:54px;height:41px;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M3.692 35.226C3.692 35.226 1.154 35.226 1.154 35.226C1.154 35.226 0.000 23.737 0.000 23.737C0.000 23.737 9.691 22.220 9.691 22.220C9.691 22.220 11.075 10.090 11.075 10.090C11.075 10.090 9.287 9.973 9.287 9.973C9.287 9.973 5.884 19.479 5.884 19.479C5.884 19.479 2.365 19.479 2.365 19.479C2.365 19.479 1.038 5.249 1.038 5.249C1.038 5.249 1.846 5.249 1.846 5.249C1.538 4.977 0.969 4.187 1.154 3.208C1.338 2.228 1.077 1.050 0.923 0.583C1.615 0.408 3.126 0.537 3.634 2.450C3.884 2.138 4.499 1.516 4.961 1.516C4.961 1.516 5.710 3.908 5.710 3.908C5.710 3.908 6.172 3.616 6.172 3.616C6.172 3.616 6.749 3.616 6.749 3.616C6.749 3.616 6.345 0.875 6.345 0.875C6.345 0.875 7.383 0.583 7.383 0.583C7.383 0.583 7.672 3.441 7.672 3.441C7.672 3.441 8.116 3.351 8.116 3.351C8.204 3.333 8.294 3.329 8.383 3.339C8.383 3.339 8.768 3.383 8.768 3.383C8.768 3.383 8.768 0.117 8.768 0.117C8.768 0.117 9.806 0.058 9.806 0.058C9.806 0.058 9.691 3.383 9.691 3.383C9.691 3.383 10.117 3.340 10.117 3.340C10.216 3.329 10.317 3.337 10.414 3.361C10.414 3.361 10.729 3.441 10.729 3.441C10.729 3.441 11.421 0.000 11.421 0.000C11.421 0.000 12.459 0.233 12.459 0.233C12.459 0.233 11.652 3.616 11.652 3.616C11.652 3.616 12.157 3.769 12.157 3.769C12.205 3.784 12.251 3.802 12.295 3.825C12.295 3.825 12.575 3.966 12.575 3.966C12.575 3.966 13.959 0.467 13.959 0.467C13.959 0.467 14.940 0.933 14.940 0.933C14.940 0.933 13.555 4.257 13.555 4.257C13.555 4.257 13.997 4.436 13.997 4.436C14.085 4.472 14.162 4.531 14.219 4.607C14.219 4.607 14.305 4.724 14.305 4.724C14.305 4.724 16.439 1.458 16.439 1.458C16.439 1.458 17.247 2.100 17.247 2.100C17.247 2.100 15.286 5.191 15.286 5.191C15.286 5.191 15.781 5.591 15.781 5.591C15.835 5.635 15.882 5.687 15.920 5.745C15.920 5.745 15.978 5.832 15.978 5.832C15.978 5.832 18.573 3.033 18.573 3.033C18.573 3.033 19.323 3.733 19.323 3.733C19.323 3.733 16.785 6.532 16.785 6.532C16.785 6.532 17.277 6.880 17.277 6.880C17.333 6.920 17.382 6.970 17.420 7.028C17.420 7.028 17.478 7.115 17.478 7.115C17.478 7.115 20.362 4.899 20.362 4.899C20.362 4.899 20.823 5.249 20.823 5.249C20.823 5.249 21.054 5.657 21.054 5.657C21.054 5.657 18.170 7.932 18.170 7.932C18.170 7.932 18.509 8.472 18.509 8.472C18.552 8.539 18.583 8.613 18.602 8.690C18.602 8.690 18.631 8.807 18.631 8.807C18.631 8.807 21.861 6.940 21.861 6.940C21.861 6.940 22.380 7.990 22.380 7.990C22.380 7.990 19.266 9.681 19.266 9.681C19.266 9.681 19.458 10.120 19.458 10.120C19.484 10.177 19.503 10.237 19.515 10.299C19.515 10.299 19.554 10.498 19.554 10.498C19.554 10.498 22.842 9.390 22.842 9.390C22.842 9.390 23.130 9.973 23.130 9.973C23.130 9.973 23.130 10.440 23.130 10.440C23.130 10.440 19.958 11.489 19.958 11.489C19.958 11.489 20.009 11.903 20.009 11.903C20.013 11.938 20.016 11.974 20.016 12.009C20.016 12.009 20.016 12.422 20.016 12.422C20.016 12.422 23.419 11.956 23.419 11.956C23.419 11.956 23.534 13.239 23.534 13.239C23.534 13.239 31.956 13.706 31.956 13.706C32.667 13.589 34.113 12.924 34.205 11.198C34.321 9.040 36.051 4.432 42.050 4.899C48.049 5.366 51.683 7.582 53.817 3.733C54.317 6.279 54.094 11.898 49.202 13.997C43.088 16.622 37.262 7.698 35.647 14.347C37.397 14.736 40.989 16.423 41.358 20.063C41.727 23.702 40.089 25.700 39.224 26.245C39.493 26.245 40.158 26.105 40.666 25.545C40.666 25.545 47.587 36.043 47.587 36.043C47.587 36.043 46.145 37.967 46.145 37.967C46.145 37.967 35.993 29.219 35.993 29.219C35.993 29.219 41.069 36.276 41.069 36.276C41.069 36.276 39.224 38.725 39.224 38.725C39.224 38.725 26.534 27.586 26.534 27.586C26.534 27.586 19.785 27.703 19.785 27.703C19.785 27.703 10.152 33.593 10.152 33.593C10.152 33.593 10.440 39.717 10.440 39.717C10.440 39.717 8.652 41.000 8.652 41.000C8.652 41.000 5.595 31.494 5.595 31.494C5.595 31.494 11.306 27.819 11.306 27.819C11.306 27.819 4.788 27.819 4.788 27.819C4.788 27.819 3.692 35.226 3.692 35.226Z" fill-rule="nonzero" fill="#FFBB33" />
+                </svg>
+              </div>
+              <div class="ico ico-24" style="position:absolute;left:36px;top:125px">
+                <svg viewBox="0 0 20 20" style="position:absolute;left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M10.000 0.000C10.000 0.000 12.012 5.231 12.012 5.231C12.294 5.964 12.435 6.331 12.654 6.639C12.849 6.913 13.087 7.151 13.361 7.346C13.669 7.565 14.036 7.706 14.769 7.988C14.769 7.988 20.000 10.000 20.000 10.000C20.000 10.000 14.769 12.012 14.769 12.012C14.036 12.294 13.669 12.435 13.361 12.654C13.087 12.849 12.849 13.087 12.654 13.361C12.435 13.669 12.294 14.036 12.012 14.769C12.012 14.769 10.000 20.000 10.000 20.000C10.000 20.000 7.988 14.769 7.988 14.769C7.706 14.036 7.565 13.669 7.346 13.361C7.151 13.087 6.913 12.849 6.639 12.654C6.331 12.435 5.964 12.294 5.231 12.012C5.231 12.012 0.000 10.000 0.000 10.000C0.000 10.000 5.231 7.988 5.231 7.988C5.964 7.706 6.331 7.565 6.639 7.346C6.913 7.151 7.151 6.913 7.346 6.639C7.565 6.331 7.706 5.964 7.988 5.231C7.988 5.231 10.000 0.000 10.000 0.000Z" fill-rule="nonzero" fill="#77CC5B" />
+                </svg>
+              </div>
+              <div class="ico ico-24" style="position:absolute;left:235px;top:125px">
+                <svg viewBox="0 0 20 20" style="position:absolute;left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M10.000 0.000C10.000 0.000 12.012 5.231 12.012 5.231C12.294 5.964 12.435 6.331 12.654 6.639C12.849 6.913 13.087 7.151 13.361 7.346C13.669 7.565 14.036 7.706 14.769 7.988C14.769 7.988 20.000 10.000 20.000 10.000C20.000 10.000 14.769 12.012 14.769 12.012C14.036 12.294 13.669 12.435 13.361 12.654C13.087 12.849 12.849 13.087 12.654 13.361C12.435 13.669 12.294 14.036 12.012 14.769C12.012 14.769 10.000 20.000 10.000 20.000C10.000 20.000 7.988 14.769 7.988 14.769C7.706 14.036 7.565 13.669 7.346 13.361C7.151 13.087 6.913 12.849 6.639 12.654C6.331 12.435 5.964 12.294 5.231 12.012C5.231 12.012 0.000 10.000 0.000 10.000C0.000 10.000 5.231 7.988 5.231 7.988C5.964 7.706 6.331 7.565 6.639 7.346C6.913 7.151 7.151 6.913 7.346 6.639C7.565 6.331 7.706 5.964 7.988 5.231C7.988 5.231 10.000 0.000 10.000 0.000Z" fill-rule="nonzero" fill="#77CC5B" />
+                </svg>
+              </div>
+            </div>
+
+            <div class="chips" id="chips">
+              <div class="chip is-ghost" id="chipGhost"><div class="lab">Best colleges</div></div>
+              <div class="chip"><div class="lab">STEM</div></div>
+              <div class="chip"><div class="lab">Engineering</div></div>
+              <div class="chip"><div class="lab">Business</div></div>
+              <div class="chip"><div class="lab">Health</div></div>
+              <div class="chip"><div class="lab">Best value &amp; most affordable</div></div>
+              <div class="chip"><div class="lab">Best liberal arts colleges</div></div>
+            </div>
+          </div>
+
+          <div class="state" id="state">
+            <div class="state-head">
+              <div class="l">
+                <div class="h">Best by State</div>
+                <div class="d">Explore the best colleges by state to find good colleges near you.</div>
+              </div>
+              <div class="r">
+                <div class="less">Show less</div>
+                <div class="arrows">
+                  <div class="ico ico-24">
+                    <svg viewBox="0 0 16 12" style="position:absolute;left:16.6667%;top:25%;width:66.6667%;height:50%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M16.000 6.000C16.000 6.000 0.000 6.000 0.000 6.000C0.000 6.000 6.000 12.000 6.000 12.000M0.000 6.000C0.000 6.000 6.000 0.000 6.000 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </div>
+                  <div class="ico ico-24">
+                    <svg viewBox="0 0 16 12" style="position:absolute;left:16.6667%;top:25%;width:66.6667%;height:50%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M0.000 6.000C0.000 6.000 16.000 6.000 16.000 6.000C16.000 6.000 10.000 0.000 10.000 0.000M16.000 6.000C16.000 6.000 10.000 12.000 10.000 12.000" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- Cards are dealt from the table at the bottom of the file. -->
+          </div>
+        </div>
+
+        <!-- ================= CATEGORY ================= -->
+        <div class="layer l-cat" id="cat">
+          <div class="crumbs" id="crumbs">
+            <div class="crumb"><div>Home</div></div>
+            <!-- The crumb the chip you pressed becomes. Its label is laid out
+                 from the start so the flight has something real to aim at, and
+                 only paints once the flown word hands off to it. -->
+            <div class="crumb"><div>/</div><div><span class="crumb-tail" id="crumbTail">Best Colleges</span></div></div>
+            <div class="crumb is-here"><div>/</div><div>Best Colleges for Engineering</div></div>
+          </div>
+
+          <div class="cat-h" id="catH">2026 Best Colleges in California</div>
+          <div class="cat-s" id="catS">Ranking of the top 100 engineering schools in the U.S. — based on graduation outcomes, program accreditation, and student data.</div>
+          <div class="cat-n" id="catN">Showing 1–25 of 100 colleges</div>
+
+          <div class="rail" id="rail">
+            <div class="rail-sec"><div class="rail-h">Filter by</div></div>
+
+            <div class="rail-sec is-ruled">
+              <div class="rail-sec">
+                <div class="rail-row">
+                  <div class="rail-lab">Select States</div>
+                  <div class="rail-clear">Clear</div>
+                </div>
+                <div class="select">
+                  <div class="v">New York, Rhode Island</div>
+                  <div class="ico ico-24">
+                    <svg viewBox="0 0 12 6" style="position:absolute;left:25%;top:37.5%;width:50%;height:25%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M0.000 0.000C0.000 0.000 6.000 6.000 6.000 6.000C6.000 6.000 12.000 0.000 12.000 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <div class="rail-row" style="height:20px">
+                <div class="rail-lab">East coast</div>
+                <div class="switch"><i></i><b></b></div>
+              </div>
+              <div class="rail-row" style="height:20px">
+                <div class="rail-lab">West coast</div>
+                <div class="switch"><i></i><b></b></div>
+              </div>
+            </div>
+
+            <div class="rail-col">
+              <div class="rail-row" style="justify-content:flex-start;gap:8px;align-items:flex-start">
+                <div class="rail-lab">Cost of attendance after aid</div>
+                <div class="ico" style="width:10.67px;height:10.67px">
+                  <svg viewBox="0 0 13.33 13.33" style="position:absolute;left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M13.333 6.667C13.333 10.349 10.349 13.333 6.667 13.333C2.985 13.333 0.000 10.349 0.000 6.667C0.000 2.985 2.985 0.000 6.667 0.000C10.349 0.000 13.333 2.985 13.333 6.667ZM6.667 9.333C6.667 9.333 6.667 6.667 6.667 6.667M6.667 4.000C6.667 4.000 6.673 4.000 6.673 4.000" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+              <div class="slider"><div class="track"></div><div class="fill"></div><div class="knob"></div></div>
+              <div class="rail-hint">Select a value</div>
+            </div>
+
+            <div class="rail-sec">
+              <div class="rail-row" style="justify-content:flex-start;gap:4px">
+                <div class="rail-lab">Institution type</div>
+                <div class="ico" style="width:10.67px;height:10.67px">
+                  <svg viewBox="0 0 13.33 13.33" style="position:absolute;left:8.33333%;top:8.33333%;width:83.3333%;height:83.3333%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M13.333 6.667C13.333 10.349 10.349 13.333 6.667 13.333C2.985 13.333 0.000 10.349 0.000 6.667C0.000 2.985 2.985 0.000 6.667 0.000C10.349 0.000 13.333 2.985 13.333 6.667ZM6.667 9.333C6.667 9.333 6.667 6.667 6.667 6.667M6.667 4.000C6.667 4.000 6.673 4.000 6.673 4.000" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+              <div class="rail-row"><div class="rail-lab is-muted">4 year</div><div class="check"><i></i>
+                <svg viewBox="0 0 16.67 16.67" style="position:absolute;left:1.665px;top:1.665px;width:16.67px;height:16.67px;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path transform="matrix(1 0 0 1 3.333 5)" d="M13.333 0.000C13.333 0.000 4.167 9.167 4.167 9.167C4.167 9.167 0.000 5.000 0.000 5.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.667" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div></div>
+              <div class="rail-row"><div class="rail-lab is-muted">2 year</div><div class="check"><i></i>
+                <svg viewBox="0 0 16.67 16.67" style="position:absolute;left:1.665px;top:1.665px;width:16.67px;height:16.67px;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path transform="matrix(1 0 0 1 3.333 5)" d="M13.333 0.000C13.333 0.000 4.167 9.167 4.167 9.167C4.167 9.167 0.000 5.000 0.000 5.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.667" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div></div>
+              <div class="rail-row"><div class="rail-lab is-muted">5 year</div><div class="check"><i></i>
+                <svg viewBox="0 0 16.67 16.67" style="position:absolute;left:1.665px;top:1.665px;width:16.67px;height:16.67px;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path transform="matrix(1 0 0 1 3.333 5)" d="M13.333 0.000C13.333 0.000 4.167 9.167 4.167 9.167C4.167 9.167 0.000 5.000 0.000 5.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.667" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div></div>
+            </div>
+
+            <div class="rail-sec">
+              <div class="rail-row">
+                <div class="rail-lab">Field of study</div>
+                <div class="rail-clear">Clear</div>
+              </div>
+              <div class="select">
+                <div class="v">Computer science</div>
+                <div class="ico ico-24">
+                  <svg viewBox="0 0 12 6" style="position:absolute;left:25%;top:37.5%;width:50%;height:25%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M0.000 0.000C0.000 0.000 6.000 6.000 6.000 6.000C6.000 6.000 12.000 0.000 12.000 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+              <!-- The recommender sits right on the fold; the source's masked
+                   double-star badge is drawn here as the same 12-point star with
+                   a flat centre, which is all that survives at this size. -->
+              <div class="rec">
+                <div class="l">
+                  <div class="ico ico-32">
+                    <svg viewBox="0 0 32 32" style="position:absolute;left:0;top:0;width:32px;height:32px;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M16.000 0.000L19.520 2.863L24.000 2.144L25.617 6.383L29.856 8.000L29.137 12.480L32.000 16.000L29.137 19.520L29.856 24.000L25.617 25.617L24.000 29.856L19.520 29.137L16.000 32.000L12.480 29.137L8.000 29.856L6.383 25.617L2.144 24.000L2.863 19.520L0.000 16.000L2.863 12.480L2.144 8.000L6.383 6.383L8.000 2.144L12.480 2.863Z" fill-rule="nonzero" fill="#132619" />
+                      <path transform="matrix(1 0 0 1 8 8)" d="M8.000 0.000L9.697 6.303L16.000 8.000L9.697 9.697L8.000 16.000L6.303 9.697L0.000 8.000L6.303 6.303Z" fill-rule="nonzero" fill="#F2EFE5" />
+                    </svg>
+                  </div>
+                  <div class="t">Major Recommender
+Find your perfect major</div>
+                </div>
+                <div class="go">
+                  <svg viewBox="0 0 10.67 10.67" style="position:absolute;left:7.3333px;top:7.3333px;width:10.67px;height:10.67px;overflow:clip" xmlns="http://www.w3.org/2000/svg">
+                    <path transform="matrix(1 0 0 1 2.667 4)" d="M0.000 4.000C0.000 4.000 10.667 4.000 10.667 4.000C10.667 4.000 6.667 0.000 6.667 0.000M10.667 4.000C10.667 4.000 6.667 8.000 6.667 8.000" vector-effect="non-scaling-stroke" fill="none" stroke="#77CC5B" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Result rows are dealt from the table at the bottom of the file. -->
+        </div>
+
+        <!-- ================= SHARED / FLIGHT ================= -->
+        <div class="layer l-flight" style="pointer-events:none">
+          <!-- The campus illustration. Same artwork on both routes, different
+               box and different clip, so it is the one element that never
+               cuts — it travels. -->
+          <div class="house" id="house">
+            <img src="assets/014-COLLEGE-RANKINGS/university-hub.png" alt="" />
+          </div>
+
+          <div class="flier" id="flier" style="pointer-events:auto">
+            <div class="pill" id="flierPill"></div>
+            <div class="lab" id="flierLab">Best colleges</div>
+          </div>
+        </div>
+
+        <!-- Nav is drawn last so it stays over everything, including the panel
+             as it expands to full bleed. -->
+        <div class="layer l-nav" style="pointer-events:none">
+          <div class="nav">
+            <svg class="mark" viewBox="0 0 129 24" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+              <g transform="matrix(1 0 0 1 0 0.665)">
+                <path d="M23.789 9.085C23.928 9.814 24.000 10.566 24.000 11.335C24.000 12.104 23.928 12.856 23.789 13.585C23.789 13.585 18.750 13.585 18.750 13.585C18.750 13.585 12.000 11.335 12.000 11.335C12.000 11.335 18.750 9.085 18.750 9.085C18.750 9.085 23.789 9.085 23.789 9.085Z" fill-rule="nonzero" fill="#132619" />
+                <path d="M0.211 9.085C0.072 9.814 -0.000 10.566 0.000 11.335C0.000 12.104 0.072 12.856 0.211 13.585C0.211 13.585 5.250 13.585 5.250 13.585C5.250 13.585 12.000 11.335 12.000 11.335C12.000 11.335 5.250 9.085 5.250 9.085C5.250 9.085 0.211 9.085 0.211 9.085Z" fill-rule="nonzero" fill="#132619" />
+                <path d="M15.946 0.000C16.646 0.245 17.334 0.558 18.000 0.942C18.666 1.327 19.281 1.766 19.843 2.250C19.843 2.250 17.324 6.614 17.324 6.614C17.324 6.614 12.000 11.335 12.000 11.335C12.000 11.335 13.426 4.364 13.426 4.364C13.426 4.364 15.946 0.000 15.946 0.000Z" fill-rule="nonzero" fill="#132619" />
+                <path d="M4.157 20.420C4.719 20.904 5.334 21.343 6.000 21.727C6.666 22.112 7.354 22.425 8.054 22.670C8.054 22.670 10.574 18.305 10.574 18.305C10.574 18.305 12.000 11.335 12.000 11.335C12.000 11.335 6.676 16.055 6.676 16.055C6.676 16.055 4.157 20.420 4.157 20.420Z" fill-rule="nonzero" fill="#132619" />
+                <path d="M8.054 0.000C7.354 0.245 6.666 0.558 6.000 0.942C5.334 1.327 4.719 1.766 4.157 2.250C4.157 2.250 6.676 6.614 6.676 6.614C6.676 6.614 12.000 11.335 12.000 11.335C12.000 11.335 10.574 4.364 10.574 4.364C10.574 4.364 8.054 0.000 8.054 0.000Z" fill-rule="nonzero" fill="#132619" />
+                <path d="M19.843 20.420C19.281 20.904 18.666 21.343 18.000 21.727C17.334 22.112 16.646 22.425 15.946 22.670C15.946 22.670 13.426 18.305 13.426 18.305C13.426 18.305 12.000 11.335 12.000 11.335C12.000 11.335 17.324 16.055 17.324 16.055C17.324 16.055 19.843 20.420 19.843 20.420Z" fill-rule="nonzero" fill="#132619" />
+              </g>
+              <g transform="matrix(1 0 0 1 27 0)">
+                <path d="M94.457 24.196C92.850 24.196 91.419 23.855 90.160 23.169C88.906 22.465 87.924 21.473 87.220 20.196C86.538 18.896 86.197 17.364 86.197 15.600C86.197 13.836 86.550 12.338 87.254 11.038C87.958 9.738 88.928 8.734 90.160 8.030C91.415 7.304 92.846 6.940 94.457 6.940C96.068 6.940 97.495 7.292 98.753 7.997C100.008 8.701 100.989 9.716 101.694 11.038C102.398 12.338 102.750 13.858 102.750 15.600C102.750 17.341 102.398 18.896 101.694 20.196C100.989 21.473 100.008 22.465 98.753 23.169C97.498 23.851 96.068 24.196 94.457 24.196ZM94.457 21.023C95.292 21.023 96.019 20.814 96.637 20.394C97.274 19.952 97.772 19.327 98.124 18.510C98.476 17.694 98.652 16.723 98.652 15.600C98.652 13.881 98.266 12.547 97.495 11.600C96.723 10.630 95.712 10.146 94.457 10.146C93.640 10.146 92.914 10.367 92.277 10.809C91.659 11.229 91.176 11.847 90.823 12.660C90.471 13.476 90.295 14.457 90.295 15.600C90.295 16.742 90.460 17.694 90.790 18.510C91.142 19.327 91.625 19.952 92.243 20.394C92.880 20.814 93.618 21.023 94.457 21.023ZM82.328 24.065C81.691 24.065 81.193 23.866 80.841 23.469C80.489 23.072 80.313 22.499 80.313 21.750C80.313 21.750 80.313 9.255 80.313 9.255C80.313 8.506 80.489 7.933 80.841 7.536C81.193 7.139 81.688 6.940 82.328 6.940C82.969 6.940 83.463 7.139 83.815 7.536C84.167 7.933 84.343 8.506 84.343 9.255C84.343 9.255 84.343 21.750 84.343 21.750C84.343 22.499 84.167 23.072 83.815 23.469C83.463 23.866 82.969 24.065 82.328 24.065ZM82.362 5.356C81.680 5.356 81.096 5.124 80.613 4.663C80.152 4.180 79.920 3.596 79.920 2.910C79.920 2.225 80.152 1.622 80.613 1.157C81.096 0.693 81.680 0.464 82.362 0.464C83.044 0.464 83.650 0.697 84.111 1.157C84.576 1.622 84.804 2.202 84.804 2.910C84.804 3.618 84.572 4.176 84.111 4.663C83.650 5.128 83.066 5.356 82.362 5.356ZM69.877 30.938C68.158 30.938 66.727 30.630 65.581 30.012C64.435 29.417 63.611 28.612 63.105 27.600C62.798 26.960 62.685 26.387 62.775 25.881C62.865 25.375 63.094 24.978 63.468 24.690C63.865 24.424 64.315 24.293 64.824 24.293C65.334 24.293 65.693 24.413 65.982 24.656C66.266 24.922 66.499 25.297 66.675 25.780C66.941 26.462 67.345 26.960 67.896 27.267C68.469 27.597 69.173 27.761 70.012 27.761C71.113 27.761 72.027 27.432 72.754 26.769C73.503 26.128 73.878 25.237 73.878 24.091C73.878 24.091 73.878 22.338 73.878 22.338C73.878 21.521 73.934 20.851 74.042 20.323C73.514 21.139 72.833 21.787 71.994 22.274C71.177 22.757 70.188 23.001 69.019 23.001C67.611 23.001 66.356 22.671 65.255 22.008C64.154 21.345 63.296 20.409 62.678 19.199C62.060 17.967 61.753 16.510 61.753 14.836C61.753 13.162 62.082 11.828 62.745 10.637C63.427 9.424 64.307 8.510 65.390 7.892C66.469 7.251 67.604 6.933 68.791 6.933C70.136 6.933 71.214 7.176 72.027 7.659C72.844 8.143 73.514 8.851 74.042 9.776C73.975 9.510 73.945 9.259 73.945 9.015C73.945 8.375 74.110 7.880 74.440 7.528C74.792 7.176 75.275 7.000 75.893 7.000C76.511 7.000 77.028 7.199 77.380 7.596C77.732 7.993 77.908 8.566 77.908 9.315C77.908 9.315 77.908 23.098 77.908 23.098C77.908 25.675 77.181 27.627 75.728 28.949C74.297 30.271 72.349 30.934 69.881 30.934C69.881 30.934 69.877 30.938 69.877 30.938ZM70.042 19.799C70.836 19.799 71.540 19.589 72.155 19.169C72.773 18.750 73.256 18.165 73.608 17.416C73.960 16.667 74.136 15.806 74.136 14.840C74.136 13.517 73.750 12.405 72.979 11.502C72.207 10.600 71.229 10.146 70.038 10.146C69.244 10.146 68.529 10.356 67.892 10.776C67.255 11.173 66.746 11.735 66.371 12.461C66.019 13.165 65.843 13.959 65.843 14.840C65.843 15.810 66.019 16.667 66.371 17.416C66.746 18.165 67.240 18.750 67.858 19.169C68.495 19.589 69.225 19.799 70.038 19.799C70.038 19.799 70.042 19.799 70.042 19.799ZM52.901 24.196C51.294 24.196 49.864 23.855 48.605 23.169C47.373 22.488 46.403 21.495 45.698 20.196C45.017 18.896 44.676 17.330 44.676 15.502C44.676 13.828 45.017 12.341 45.698 11.042C46.403 9.742 47.373 8.738 48.605 8.034C49.837 7.307 51.227 6.944 52.767 6.944C54.306 6.944 55.729 7.274 56.831 7.937C57.932 8.596 58.767 9.457 59.340 10.514C59.913 11.551 60.266 12.663 60.397 13.851C60.528 14.929 60.419 15.649 60.067 16.001C59.737 16.353 59.153 16.529 58.318 16.529C58.318 16.529 48.804 16.529 48.804 16.529C48.826 17.386 49.002 18.158 49.332 18.843C49.684 19.506 50.167 20.034 50.785 20.431C51.403 20.829 52.107 21.027 52.901 21.027C53.651 21.027 54.310 20.862 54.883 20.533C55.456 20.181 55.876 19.716 56.138 19.143C56.336 18.724 56.602 18.405 56.932 18.184C57.261 17.941 57.636 17.821 58.056 17.821C58.539 17.821 58.947 17.974 59.277 18.285C59.629 18.570 59.827 18.967 59.872 19.476C59.917 19.982 59.764 20.533 59.408 21.128C58.902 21.986 58.074 22.716 56.932 23.308C55.786 23.904 54.445 24.199 52.901 24.199C52.901 24.199 52.901 24.196 52.901 24.196ZM56.400 13.618C56.377 12.517 56.025 11.633 55.344 10.974C54.684 10.293 53.812 9.948 52.733 9.948C51.654 9.948 50.751 10.289 50.025 10.974C49.298 11.656 48.878 12.540 48.770 13.618C48.770 13.618 56.400 13.618 56.400 13.618ZM40.773 24.065C40.136 24.065 39.638 23.866 39.286 23.469C38.933 23.072 38.757 22.499 38.757 21.750C38.757 21.750 38.757 2.315 38.757 2.315C38.757 1.566 38.933 0.993 39.286 0.596C39.638 0.199 40.136 0.000 40.773 0.000C41.409 0.000 41.908 0.199 42.260 0.596C42.612 0.993 42.788 1.566 42.788 2.315C42.788 2.315 42.788 21.750 42.788 21.750C42.788 22.499 42.612 23.072 42.260 23.469C41.908 23.866 41.413 24.065 40.773 24.065ZM34.296 24.065C33.656 24.065 33.161 23.866 32.809 23.469C32.457 23.072 32.281 22.499 32.281 21.750C32.281 21.750 32.281 2.315 32.281 2.315C32.281 1.566 32.457 0.993 32.809 0.596C33.161 0.199 33.656 0.000 34.296 0.000C34.937 0.000 35.431 0.199 35.783 0.596C36.135 0.993 36.311 1.566 36.311 2.315C36.311 2.315 36.311 21.750 36.311 21.750C36.311 22.499 36.135 23.072 35.783 23.469C35.431 23.866 34.937 24.065 34.296 24.065ZM22.096 24.196C20.489 24.196 19.058 23.855 17.804 23.169C16.549 22.465 15.567 21.473 14.863 20.196C14.181 18.896 13.841 17.364 13.841 15.600C13.841 13.836 14.193 12.338 14.897 11.038C15.601 9.738 16.571 8.734 17.804 8.030C19.058 7.304 20.489 6.940 22.096 6.940C23.703 6.940 25.134 7.292 26.389 7.997C27.644 8.701 28.625 9.716 29.329 11.038C30.034 12.338 30.386 13.858 30.386 15.600C30.386 17.341 30.034 18.896 29.329 20.196C28.625 21.473 27.644 22.465 26.389 23.169C25.134 23.851 23.703 24.196 22.096 24.196ZM22.096 21.023C22.932 21.023 23.658 20.814 24.276 20.394C24.917 19.952 25.411 19.327 25.763 18.510C26.115 17.694 26.292 16.723 26.292 15.600C26.292 13.881 25.906 12.547 25.134 11.600C24.362 10.630 23.351 10.146 22.096 10.146C21.280 10.146 20.553 10.367 19.916 10.809C19.298 11.229 18.815 11.847 18.463 12.660C18.111 13.476 17.935 14.457 17.935 15.600C17.935 16.742 18.100 17.694 18.429 18.510C18.781 19.327 19.264 19.952 19.883 20.394C20.523 20.814 21.257 21.023 22.096 21.023ZM13.114 20.495C13.114 20.495 8.346 14.353 8.346 14.353C8.346 14.353 12.189 10.412 12.189 10.412C12.739 9.839 12.994 9.289 12.949 8.761C12.927 8.233 12.717 7.802 12.320 7.472C11.923 7.143 11.514 6.978 11.099 6.978C10.878 6.978 10.645 7.034 10.406 7.143C10.162 7.251 9.934 7.409 9.713 7.607C9.713 7.607 9.548 7.772 9.548 7.772C9.548 7.772 5.188 12.431 5.188 12.431C5.012 12.630 4.836 12.828 4.660 13.027C4.615 13.072 4.405 13.345 4.030 13.854C4.030 13.854 4.030 2.315 4.030 2.315C4.030 1.566 3.854 0.993 3.502 0.596C3.150 0.199 2.656 0.000 2.015 0.000C1.375 0.000 0.880 0.199 0.528 0.596C0.176 0.993 0.000 1.566 0.000 2.315C0.000 2.315 0.000 21.750 0.000 21.750C0.000 22.499 0.176 23.072 0.528 23.469C0.880 23.866 1.375 24.065 2.015 24.065C2.656 24.065 3.150 23.866 3.502 23.469C3.854 23.072 4.030 22.499 4.030 21.750C4.030 21.750 4.030 18.776 4.030 18.776C4.030 18.776 5.694 17.072 5.694 17.072C5.694 17.072 9.945 23.008 9.945 23.008C10.211 23.360 10.496 23.626 10.803 23.802C11.110 23.978 11.432 24.068 11.762 24.068C12.204 24.068 12.631 23.915 13.050 23.604C13.492 23.297 13.743 22.866 13.811 22.315C13.878 21.765 13.646 21.158 13.118 20.499C13.118 20.499 13.114 20.495 13.114 20.495Z" fill-rule="nonzero" fill="#132619" />
+              </g>
+            </svg>
+
+            <div class="nav-menu">
+              <div>
+                <div class="nav-item is-on">For Students</div>
+                <div class="ico ico-24">
+                  <svg viewBox="0 0 12 6" style="position:absolute;left:25%;top:37.5%;width:50%;height:25%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                    <g transform="translate(0 6) scale(1 -1)">
+                      <path d="M12.000 6.000C12.000 6.000 6.000 0.000 6.000 0.000C6.000 0.000 0.000 6.000 0.000 6.000" vector-effect="non-scaling-stroke" fill="none" stroke="#227322" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </g>
+                  </svg>
+                </div>
+              </div>
+              <div><div class="nav-item">For Colleges</div></div>
+              <div><div class="nav-item">For Educators</div></div>
+            </div>
+
+            <div class="login">Login</div>
+            <div class="signup">
+              Sign Up
+              <div class="ico ico-16">
+                <svg viewBox="0 0 10.67 8" preserveAspectRatio="none" style="position:absolute;left:16.6667%;top:25%;width:66.6667%;height:50%;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M0.000 4.000C0.000 4.000 10.667 4.000 10.667 4.000C10.667 4.000 6.667 0.000 6.667 0.000M10.667 4.000C10.667 4.000 6.667 8.000 6.667 8.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ======================================================================
+         DATA — everything repeated, in source order.
+         ====================================================================== */
+      const STATES = [
+        { n: 'Best colleges in Florida',    f: 'flag-florida.png'    },
+        { n: 'Best colleges in California', f: 'flag-california.png' },
+        { n: 'Best colleges in New York',   f: 'flag-new-york.png'   },
+        { n: 'Best colleges in Alabama',    f: 'flag-alabama.png'    },
+        { n: 'Best colleges in Alaska',     f: 'flag-alaska.png'     },
+        { n: 'Best colleges in Arizona',    f: 'flag-arizona.png'    },
+      ];
+
+      /* `crest` carries its own box because each mark is a different shape in
+         the source — Stanford's seal is square, San Jose's is wide. */
+      const RESULTS = [
+        {
+          crest: 'width:56.89px;height:56.89px;background-size:cover;background-image:url(assets/014-COLLEGE-RANKINGS/logo-1.png)',
+          rank: '#1 Best Colleges for Engineering', name: 'Stanford University', place: 'Stanford, CA',
+          acceptance: '5%', type: 'University', tuition: '$75,528', aid: '$13,872',
+        },
+        {
+          crest: 'width:68.44px;height:57.24px;background-size:cover;background-image:url(assets/014-COLLEGE-RANKINGS/logo-2.png)',
+          rank: '#2 Best Colleges for Engineering', name: 'San Jose University', place: 'San Jose, CA',
+          acceptance: '7%', type: 'University', tuition: '$75,528', aid: '$13,872',
+        },
+        {
+          crest: 'width:68.44px;height:57.24px;background-size:cover;background-image:url(assets/014-COLLEGE-RANKINGS/logo-2.png)',
+          rank: '#1 Best Colleges for Engineering', name: 'San Jose University', place: 'San Jose, CA',
+          acceptance: '65%', type: 'University', tuition: '$75,528', aid: '$13,872',
+        },
+      ];
+
+      const HEART_SVG =
+        '<div class="ico ico-24 heart">' +
+        '<svg viewBox="0 0 20 18" style="position:absolute;left:8.33333%;top:12.5%;width:83.3333%;height:75%;overflow:visible" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M14.111 0.000C17.633 0.000 20.000 3.353 20.000 6.480C20.000 12.814 10.178 18.000 10.000 18.000C9.822 18.000 0.000 12.814 0.000 6.480C0.000 3.353 2.367 0.000 5.889 0.000C7.911 0.000 9.233 1.024 10.000 1.924C10.767 1.024 12.089 0.000 14.111 0.000Z" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 60%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></div>';
+
+      /* ---- Deal the Best by State grid: 356px cards on a 372 / 192 pitch. The
+           second row is deliberately only a sliver — that is where the page
+           folds in the source frame too. ---- */
+      const state = document.getElementById('state');
+      STATES.forEach((s, i) => {
+        const el = document.createElement('div');
+        el.className = 'cat-card';
+        el.style.left = (i % 3) * 372 + 'px';
+        el.style.top = 40 + Math.floor(i / 3) * 192 + 'px';
+        el.innerHTML =
+          '<div class="flag"><img src="assets/014-COLLEGE-RANKINGS/' + s.f + '" alt="" /></div>' +
+          '<div class="copy"><div class="n">' + s.n + '</div><div class="s">State</div></div>';
+        state.appendChild(el);
+      });
+
+      /* ---- Deal the result rows: 764x199 on a 223px pitch from y=364. ---- */
+      const cat = document.getElementById('cat');
+      const rows = RESULTS.map((r, i) => {
+        const el = document.createElement('div');
+        el.className = 'row';
+        el.style.top = 364 + i * 223 + 'px';
+        el.innerHTML =
+          '<div class="head">' +
+            '<div class="crest"><div style="' + r.crest + '"></div></div>' +
+            '<div class="meta">' +
+              '<div class="rank">' + r.rank + '</div>' +
+              '<div class="name">' + r.name + '</div>' +
+              '<div class="place">' + r.place + '</div>' +
+            '</div>' +
+          '</div>' +
+          HEART_SVG.replace('class="ico ico-24 heart"', 'class="ico ico-24 heart" style="position:absolute;left:715px;top:23px"') +
+          '<div class="rule"></div>' +
+          '<div class="stats">' +
+            '<div class="stat w100"><div class="k">Acceptance rate</div><div class="v">' + r.acceptance + '</div></div>' +
+            '<div class="stat w140"><div class="k">Institution type</div><div class="v">' + r.type + '</div></div>' +
+            '<div class="stat w140"><div class="k">Total Tuition Cost</div><div class="v">' + r.tuition + '</div></div>' +
+            '<div class="stat w140"><div class="k">Avg. Cost after Aid</div><div class="v">' + r.aid + '</div></div>' +
+          '</div>';
+        cat.appendChild(el);
+        return el;
+      });
+
+      /* ======================================================================
+         SETUP
+         ====================================================================== */
+      const viewport  = document.getElementById('viewport');
+      const panel     = document.getElementById('panel');
+      const house     = document.getElementById('house');
+      const flier     = document.getElementById('flier');
+      const flierPill = document.getElementById('flierPill');
+      const flierLab  = document.getElementById('flierLab');
+      const ghost     = document.getElementById('chipGhost');
+      const navBack   = document.getElementById('navBack');
+      const navFwd    = document.getElementById('navFwd');
+      const crumbTail = document.getElementById('crumbTail');
+      const rail      = document.getElementById('rail');
+
+      const otherChips = gsap.utils.toArray('#chips .chip').filter((c) => c !== ghost);
+      const railSecs   = gsap.utils.toArray('#rail > *');
+      const crumbItems = gsap.utils.toArray('#crumbs .crumb');
+      const catCards   = gsap.utils.toArray('#state .cat-card');
+
+      /* The two boxes the campus illustration lives in. Both come straight out
+         of the source frames: on the hub it is 356x184 tucked into the panel's
+         bottom-right and cut off by the panel's edge at x=1152; on the category
+         route it is 426x220 in the masthead, cut off by the page at x=1200.
+         The wrapper carries the cut, the artwork only ever scales. */
+      /* The illustration's window on each route, both hard against the edge they
+         bleed off. The category one is the hub's grown by 1.197 — the same
+         factor the source frames use between the two — so the campus arrives at
+         the size the design asks for, still running off the page's right edge. */
+      const HOUSE = {
+        hub: { left: 949, top: 385, w: 203, h: 184 },
+        cat: { left: 957, top: 125, w: 243, h: 220 },
+      };
+
+      /* The panel's two shapes: the hub's rounded card, and the full-bleed band
+         the category masthead sits on. It ends the same colour as the page, so
+         by the time it stops moving there is nothing left to see. */
+      const PANEL = {
+        hub: { left: 48, top: 219, width: 1104, height: 350, radius: 12, bg: '#132619' },
+        cat: { left: 0,  top: 64,  width: 1200, height: 281, radius: 0,  bg: '#F2EFE5' },
+      };
+
+      /* Tempo. Every duration and offset below is written at its original value
+         and passed through d(), so the whole piece re-times from this one
+         number and the rhythm between beats is preserved. */
+      const TEMPO = 1;
+      const d = (sec) => +(sec * TEMPO).toFixed(3);
+
+      let tl = null;          // the master route change, built once, played / reversed
+      let route = 'hub';
+      let busy = false;
+
+      function setHouse(s) {
+        gsap.set(house, { left: s.left, top: s.top, width: s.w, height: s.h });
+      }
+
+      /* The flier is the Engineering chip, drawn outside the panel so it can
+         leave it. It is pinned to the invisible chip that holds its slot in the
+         row, measured rather than hard-coded so it can never drift from the
+         layout the flex row actually produced. */
+      function placeFlier() {
+        const v = viewport.getBoundingClientRect();
+        const g = ghost.getBoundingClientRect();
+        gsap.set(flier, { left: g.left - v.left, top: g.top - v.top, width: g.width, height: g.height, x: 0, y: 0 });
+      }
+
+      /* Where the flown label has to land: the breadcrumb's own tail word, laid
+         out but never painted. Measured with the category page hidden — GSAP's
+         autoAlpha leaves the box in the flow, so the rect is still real. */
+      function flightDelta() {
+        const a = flierLab.getBoundingClientRect();
+        const b = crumbTail.getBoundingClientRect();
+        return {
+          x: b.left - a.left,
+          y: (b.top + b.height / 2) - (a.top + a.height / 2),
+        };
+      }
+
+      /* ======================================================================
+         THE ROUTE CHANGE
+
+         One timeline, played forward to the category page and reversed back —
+         so the return trip can't drift out of sync with the way out. Every tween
+         is a tween (no sets, no calls) and anything that starts hidden uses
+         fromTo, which is what makes reversing land exactly on the hub again.
+         ====================================================================== */
+      function build() {
+        const fly = flightDelta();
+        const t = gsap.timeline({
+          paused: true,
+          onComplete: () => {
+            route = 'cat'; busy = false; navBack.classList.add('is-live');
+            // The flier has become a breadcrumb; it must stop intercepting the
+            // clicks meant for the crumb underneath it.
+            flier.style.pointerEvents = 'none';
+          },
+          onReverseComplete: () => {
+            route = 'hub'; busy = false; navBack.classList.remove('is-live');
+            flier.style.pointerEvents = 'auto';
+            // Chrome's Forward arrow is what you just came from.
+            gsap.to(navFwd, { opacity: 1, duration: d(0.24), ease: 'power2.out' });
+          },
+        });
+
+        // 1. The pick registers. The row starts with nothing chosen, so this is
+        //    a selection appearing rather than one moving: the chip you hit
+        //    fills cream and its label turns dark. Nothing has moved yet.
+        t.to(flierPill, { backgroundColor: '#F2EFE5', borderColor: '#F2EFE5', duration: d(0.26), ease: 'power2.out' }, 0)
+         .to(flierLab,  { color: '#132619', duration: d(0.26), ease: 'power2.out' }, 0);
+
+        // 2. The hub empties. Anything drawn ON the panel has to be gone before
+        //    it starts losing its ink at 0.68, or the cream copy hangs on the
+        //    lightening ground as grey smudge — so all of that lands by 0.56.
+        //    The grid below it is off the panel and can take its time.
+        t.to([document.getElementById('heroH'), document.getElementById('heroS'), document.getElementById('heroK')],
+             { y: -14, autoAlpha: 0, duration: d(0.30), ease: 'power2.in', stagger: d(0.04) }, d(0.18))
+         .to(otherChips, { y: 6, autoAlpha: 0, duration: d(0.26), ease: 'power2.in', stagger: d(0.02) }, d(0.18))
+         .to('#motif',   { scale: 0.94, rotate: -6, autoAlpha: 0, duration: d(0.38), ease: 'power2.in', transformOrigin: '50% 50%' }, d(0.18))
+         .to('#heroRule',{ scaleY: 0, autoAlpha: 0, duration: d(0.30), ease: 'power2.in' }, d(0.18))
+         .to([document.getElementById('hubHead'), document.getElementById('tabs')],
+             { y: -10, autoAlpha: 0, duration: d(0.30), ease: 'power2.in', stagger: d(0.04) }, d(0.24))
+         .to('#state .state-head', { y: 18, autoAlpha: 0, duration: d(0.32), ease: 'power2.in' }, d(0.24))
+         .to(catCards,   { y: 26, autoAlpha: 0, duration: d(0.34), ease: 'power2.in', stagger: d(0.02) }, d(0.24));
+
+        // 3. The hinge. The card unfolds to full bleed, and the ink runs out of
+        //    it on the way — the drain is late and quick so the panel reads as a
+        //    dark card for most of the move rather than spending half of it as a
+        //    grey slab. It finishes emptying just before it stops growing.
+        t.to(panel, {
+          left: PANEL.cat.left, top: PANEL.cat.top,
+          width: PANEL.cat.width, height: PANEL.cat.height,
+          borderRadius: PANEL.cat.radius,
+          duration: d(0.74), ease: 'power3.inOut',
+        }, d(0.40))
+         .to(panel, { backgroundColor: PANEL.cat.bg, duration: d(0.30), ease: 'power2.inOut' }, d(0.68))
+         // One picture, one move: the campus crosses the page and grows into the
+         // new masthead on the same curve the panel opens on.
+         .to(house, {
+           left: HOUSE.cat.left, top: HOUSE.cat.top,
+           width: HOUSE.cat.w, height: HOUSE.cat.h,
+           duration: d(0.74), ease: 'power3.inOut',
+         }, d(0.40));
+
+        // 4. The chip becomes the breadcrumb. The pill travels the whole way
+        //    rather than being dropped at take-off: the label went dark when it
+        //    was picked, so without its cream pill under it the word would be
+        //    invisible against the panel it is crossing. The pill only dissolves
+        //    once the panel has drained and the page can hold the word itself.
+        t.to(flier, { x: fly.x, y: fly.y, duration: d(0.72), ease: 'power3.inOut' }, d(0.42))
+         .to(flierPill, { autoAlpha: 0, scale: 0.9, duration: d(0.28), ease: 'power2.in', transformOrigin: '50% 50%' }, d(0.82))
+         .to(flierLab, { fontSize: 16, duration: d(0.28), ease: 'power2.out' }, d(0.90))
+         // The handoff: once it has landed at breadcrumb size, the flown word
+         // trades places with the crumb's own. Same word, same spot — all it
+         // covers is the chip's sentence case becoming the crumb's title case.
+         .to(flierLab, { autoAlpha: 0, duration: d(0.20), ease: 'none' }, d(1.20))
+         .to(crumbTail, { opacity: 1, duration: d(0.20), ease: 'none' }, d(1.20));
+
+        // 5. The browser commits mid-flight, the way a real one does: address,
+        //    tab title, and the Back button waking up because there is now
+        //    somewhere behind you.
+        //    A hard cut, not a dissolve. Crossfading two different strings stacks
+        //    them into mush, and fading one out before the other in leaves the
+        //    tab and the address blank — a glitch. Chrome just swaps both the
+        //    instant the navigation commits, so this does too.
+        t.to(['#urlHub', '#tabHub'], { autoAlpha: 0, duration: 0 }, d(0.70))
+         .to(['#urlCat', '#tabCat'], { autoAlpha: 1, duration: 0 }, d(0.70))
+         .to(navBack, { opacity: 1, duration: d(0.24), ease: 'power2.out' }, d(0.70));
+
+        // 6. The destination arrives — overlapping the last of the panel's move
+        //    rather than waiting for it, so there is never a beat where the page
+        //    is just an empty rectangle. Trail first, then the masthead, then the
+        //    rail from the gutter and the results up from under the fold.
+        t.fromTo(crumbItems, { autoAlpha: 0, x: -8 },
+                 { autoAlpha: 1, x: 0, duration: d(0.38), ease: 'power2.out', stagger: d(0.05) }, d(0.84))
+         .fromTo('#catH', { autoAlpha: 0, y: 16 },
+                 { autoAlpha: 1, y: 0, duration: d(0.48), ease: 'power3.out' }, d(0.90))
+         .fromTo(rail, { autoAlpha: 0, x: -20 },
+                 { autoAlpha: 1, x: 0, duration: d(0.48), ease: 'power3.out' }, d(0.90))
+         .fromTo(railSecs, { autoAlpha: 0, y: 10 },
+                 { autoAlpha: 1, y: 0, duration: d(0.40), ease: 'power2.out', stagger: d(0.04) }, d(0.94))
+         .fromTo(['#catS', '#catN'], { autoAlpha: 0, y: 14 },
+                 { autoAlpha: 1, y: 0, duration: d(0.44), ease: 'power3.out', stagger: d(0.06) }, d(0.98))
+         .fromTo(rows, { autoAlpha: 0, y: 22 },
+                 { autoAlpha: 1, y: 0, duration: d(0.48), ease: 'power3.out', stagger: d(0.07) }, d(1.00));
+
+        return t;
+      }
+
+      /* ======================================================================
+         WIRING
+         ====================================================================== */
+      function go() {
+        if (busy || route === 'cat') return null;
+        busy = true;
+        // Navigating forward from here throws away any forward history.
+        gsap.to(navFwd, { opacity: 0.34, duration: d(0.2), ease: 'power2.out' });
+        tl.timeScale(1).play();
+        return tl;
+      }
+
+      function back() {
+        if (busy || route === 'hub') return null;
+        busy = true;
+        // A little quicker on the way out, the way a back button always feels.
+        tl.timeScale(1.28).reverse();
+        return tl;
+      }
+
+      /* A press that reads before anything else moves. */
+      function press(el, fn) {
+        el.addEventListener('click', () => {
+          gsap.timeline()
+            .to(el, { scale: 0.96, duration: d(0.09), ease: 'power2.out', transformOrigin: '50% 50%' })
+            .to(el, { scale: 1, duration: d(0.26), ease: 'back.out(2.4)' });
+          fn();
+        });
+      }
+
+      press(flier, () => (route === 'hub' ? go() : null));
+      // Two ways home, because a visitor would use either: the "Best Colleges"
+      // crumb, and the browser's own Back button.
+      crumbItems[1].addEventListener('click', back);
+      crumbItems[1].style.cursor = 'pointer';
+      navBack.addEventListener('click', back);
+
+      /* Hover — only on the things you can actually act on, so the page doesn't
+         twitch everywhere the cursor goes.
+
+         The lift rides on yPercent rather than y: the route change animates y on
+         these same cards, and GSAP keeps the two channels separate, so a card
+         that was hovered on the way out can't come back 2px off its lane. */
+      function hover(el) {
+        el.addEventListener('pointerenter', () =>
+          gsap.to(el, { yPercent: -1.1, boxShadow: '0 8px 20px -10px #13261959', duration: d(0.22), ease: 'power2.out' }));
+        el.addEventListener('pointerleave', () =>
+          gsap.to(el, { yPercent: 0, boxShadow: '0 0px 0px 0px #13261900', duration: d(0.34), ease: 'power2.out' }));
+      }
+      rows.forEach(hover);
+      catCards.forEach(hover);
+
+      /* ======================================================================
+         RESET
+         ====================================================================== */
+      function reset() {
+        if (tl) tl.kill();
+        gsap.globalTimeline.clear();
+        route = 'hub';
+        busy = false;
+
+        // Hub back to its opening pose.
+        gsap.set([panel], { left: PANEL.hub.left, top: PANEL.hub.top, width: PANEL.hub.width, height: PANEL.hub.height, borderRadius: PANEL.hub.radius, backgroundColor: PANEL.hub.bg });
+        gsap.set(['#heroH', '#heroS', '#heroK', '#hubHead', '#tabs', '#state .state-head'], { y: 0, autoAlpha: 1 });
+        gsap.set('#motif', { scale: 1, rotate: 0, autoAlpha: 1 });
+        gsap.set('#heroRule', { scaleY: 1, autoAlpha: 1 });
+        gsap.set(otherChips, { y: 0, autoAlpha: 1 });
+        gsap.set(catCards, { y: 0, autoAlpha: 1 });
+
+        // Category page put away.
+        gsap.set(['#catH', '#catS', '#catN'], { autoAlpha: 0 });
+        gsap.set(crumbItems, { autoAlpha: 0, x: 0 });
+        gsap.set(rail, { autoAlpha: 0, x: 0 });
+        gsap.set(railSecs, { autoAlpha: 0, y: 0 });
+        gsap.set(rows, { autoAlpha: 0, y: 0 });
+        gsap.set([...rows, ...catCards], { yPercent: 0, boxShadow: '0 0px 0px 0px #13261900' });
+
+        // Shared pieces.
+        setHouse(HOUSE.hub);
+        gsap.set(flierPill, { autoAlpha: 1, scale: 1, backgroundColor: '#F2EFE526', borderColor: '#F2EFE54D' });
+        gsap.set(flierLab, { x: 0, y: 0, fontSize: 14, color: '#F2EFE5', autoAlpha: 1 });
+        gsap.set(crumbTail, { opacity: 0 });
+        flier.style.pointerEvents = 'auto';
+        placeFlier();
+
+        // Browser chrome back to a fresh first visit: hub address and title,
+        // both history arrows dead.
+        gsap.set(['#urlHub', '#tabHub'], { autoAlpha: 1 });
+        gsap.set(['#urlCat', '#tabCat'], { autoAlpha: 0 });
+        gsap.set([navBack, navFwd], { opacity: 0.34 });
+        navBack.classList.remove('is-live');
+
+        tl = build();
+      }
+
+      /* Individual beats, exposed the way 009's __demoPull and 013's
+         __demoCollegeSwipe are, so a hand-written storyboard can drive them one
+         at a time on the recorder's own clock. */
+      window.__demoRankingsRoute = {
+        reset,
+        go,
+        back,
+
+        // Hub → category → back, as one timeline.
+        play() {
+          reset();
+          return gsap.timeline()
+            .call(() => go(), null, d(0.8))
+            .call(() => back(), null, d(4.2))
+            .to({}, { duration: d(0.2) }, d(6.2));
+        },
+      };
+
+      // Recording hook — same convention as 009 / 012 / 013. Called at t=0 by
+      // the storyboard so the sequence lines up with the recording's first frame.
+      window.__recordSettle = function () {
+        window.__demoRankingsRoute.play();
+      };
+
+      reset();
+      window.addEventListener('load', () => {
+        // The flier and its landing pad are both measured, so re-measure once
+        // everything that shares their rows has settled.
+        reset();
+        // Interactive browsing only — under the recorder the storyboard drives
+        // the beats itself, so don't also autoplay here.
+        if (!window.__capture) gsap.delayedCall(0.9, () => window.__demoRankingsRoute.play());
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

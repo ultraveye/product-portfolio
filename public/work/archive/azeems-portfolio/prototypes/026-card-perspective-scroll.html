@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Card Perspective — Flatten on Scroll</title>
+    <meta name="description" content="A card detail screen whose hero card sits tilted in perspective at rest and rotates to a flat 0° as the screen scrolls — the balance drops away, the tab row clears, and the peeking transaction stack fans out into a full list." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* ---- Phone artboard — 393x852, matching the source Figma frames 1:1.
+             Gradient taken verbatim from the design's own fill stops. ---- */
+      .frame {
+        position: relative;
+        width: 393px;
+        height: 852px;
+        border-radius: 48px;
+        overflow: clip;
+        background-image: linear-gradient(180deg,
+          rgb(88, 154, 210) 0%,
+          rgb(117, 182, 239) 20%,
+          rgb(134, 198, 254) 40%,
+          rgb(145, 204, 255) 60%,
+          rgb(162, 211, 255) 80%,
+          rgb(194, 226, 255) 87.5%);
+        font-family: "ABC Diatype", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+        color: #000;
+        user-select: none;
+        touch-action: none;
+        cursor: grab;
+      }
+      .frame:active { cursor: grabbing; }
+      .abs { position: absolute; }
+
+      /* ---- Status bar — fixed, never scrolls ---- */
+      .status { left: 0; top: 0; width: 393px; height: 60px; overflow: clip; z-index: 6; }
+      .island { left: 133px; top: 12px; width: 126px; height: 36px; border-radius: 18px; background: #000; }
+      .time-vec { left: 49px; top: 23px; }
+      .sig { left: 280px; top: 24px; }
+      .wifi { left: 307px; top: 24px; }
+      .batt { left: 333px; top: 24px; }
+
+      .back { left: 16px; top: 72px; width: 24px; height: 24px; z-index: 6; }
+
+      /* ---- Scroll rig: everything that travels 1:1 with the gesture. Split in
+             two because the card has to sit BETWEEN them — balance and tabs
+             pass behind it, the detail panel and transactions ride over it,
+             exactly as the two design states stack. A single rig can't do that:
+             it's transformed, so it forms a stacking context and every z-index
+             inside it is trapped below the card. ---- */
+      .rig { left: 0; top: 0; width: 393px; height: 852px; will-change: transform; }
+      .rig-back { z-index: 1; }
+      .rig-front { z-index: 3; }
+
+      /* ---- Balance — parallaxes up slightly faster than the rig, and fades ---- */
+      .balance {
+        left: 81px; top: 108px; width: 230px;
+        display: flex; flex-direction: column; align-items: center; gap: 8px;
+        z-index: 1; will-change: transform, opacity;
+      }
+      .balance .label { font-size: 12px; line-height: 90%; text-transform: uppercase; color: #fff; white-space: nowrap; }
+      .balance .amount { font-size: 64px; font-weight: 700; line-height: 90%; color: #fff; white-space: nowrap; }
+      .meter { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 171px; }
+      .meter .track { position: relative; width: 130px; height: 8px; border-radius: 90px; background: rgba(255,255,255,0.5); }
+      .meter .fill { position: absolute; left: 0; top: 0; width: 24.277px; height: 8px; border-radius: 90px; background: #33A035; }
+      .meter .caption { font-size: 12px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: #fff; white-space: nowrap; }
+
+      /* ---- The card. Lives OUTSIDE the rig: it lags the scroll (travels 81.6px
+             while the page travels 149px), which is what lets it read as a
+             pinned hero rather than a passenger. `.card-slide` carries the 2D
+             travel and owns the perspective, so the vanishing point stays
+             centred on the card wherever it is; `.card-face` carries the tilt.
+             perspective 649px + rotateX 55° reproduces the design's baked
+             perspective export to within a pixel: 385 wide at the near edge,
+             116 tall overall. ---- */
+      .card-slide {
+        left: 28px; top: 108.6px; width: 336px; height: 201.6px;
+        perspective: 649px; z-index: 2; will-change: transform;
+      }
+      .card-face {
+        position: absolute; inset: 0;
+        border-radius: 12.6px;
+        will-change: transform;
+      }
+      .card-face .art { position: absolute; inset: 0; width: 336px; height: 201.6px; display: block; }
+      .card-face .visa { position: absolute; left: 255px; top: 22.4px; width: 58.075px; height: 18.667px; }
+
+      /* ---- Tab row — clears out as the card flattens over it ---- */
+      .tabs {
+        left: 26px; top: 357px; width: 341px; height: 32px;
+        display: flex; align-items: center; justify-content: space-between;
+        z-index: 1; will-change: transform, opacity;
+      }
+      .tabs .group { display: flex; align-items: center; gap: 12px; }
+      .pill {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        height: 32px; padding: 8px 12px; border-radius: 90px;
+        font-size: 14px; letter-spacing: -0.01em; line-height: 100%; white-space: nowrap;
+      }
+      .pill.on { background: #2A0053; color: #D5ABFF; }
+      .pill.off { background: #EEEEEE; color: #000; }
+      .eye-btn {
+        display: flex; align-items: center; justify-content: center;
+        width: 32px; height: 32px; border-radius: 90px; background: rgba(255,255,255,0.1);
+      }
+
+      /* ---- Card details panel ---- */
+      .details {
+        left: 16px; top: 399px; width: 361px;
+        padding: 16px; border-radius: 16px; background: #fff;
+        display: flex; flex-direction: column; align-items: center;
+        z-index: 3;
+      }
+      .details .inner { width: 319px; display: flex; flex-direction: column; gap: 8px; }
+      .drow { display: flex; align-items: center; justify-content: space-between; }
+      .drow .pair { display: flex; flex-direction: column; gap: 4px; white-space: nowrap; }
+      .drow .k { font-size: 14px; line-height: 100%; color: rgba(0,0,0,0.5); }
+      .drow .v { font-size: 16px; font-weight: 500; line-height: 100%; color: #2A0053; }
+      .rule { height: 1px; background: rgba(42,0,83,0.1); }
+
+      /* ---- Transactions ---- */
+      .tx-head { left: 16px; top: 631px; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: #fff; white-space: nowrap; }
+      .tx {
+        left: 16px; width: 361px; height: 72px;
+        display: flex; align-items: center; gap: 12px;
+        padding: 12px 16px; border-radius: 16px; background: #fff;
+        transform-origin: 50% 0%; will-change: transform, opacity;
+      }
+      /* At rest these sit collapsed into a peeking stack; the front one covers
+         the two behind it, so their scale-down never shows as squashed text. */
+      .tx-1 { top: 659px; z-index: 3; }
+      .tx-2 { top: 743px; z-index: 2; }
+      .tx-3 { top: 827px; z-index: 1; }
+      .tx .tile { flex-shrink: 0; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+      .tx .tile.transfer { border-radius: 32px; background: rgba(51,160,53,0.1); }
+      /* Merchant tiles. The marks are the file's own exports, placed by the
+         framing the design gives them rather than re-cropped: each pattern's
+         matrix in the source SVG maps the image to a box larger than the 48px
+         tile, which is what lets Emirates' red bleed to all four edges instead
+         of sitting as a square inside the tile. background-size/-position below
+         reproduce that mapping exactly. */
+      .tx .tile.merchant {
+        border-radius: 13.8px; background: #fff no-repeat;
+        border: 1.72px solid #EEEEEE; background-clip: border-box;
+      }
+      .tx .tile.merchant.emirates {
+        background-image: url(assets/026-CARD-PERSPECTIVE/logo-emirates.png);
+        background-size: 75.14px 74.08px;
+        background-position: -12.06px -8.87px;
+      }
+      .tx .tile.merchant.notion {
+        background-image: url(assets/026-CARD-PERSPECTIVE/logo-notion.png);
+        background-size: 48.86px 48.86px;
+        background-position: -0.86px -0.43px;
+      }
+      .tx .meta { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+      .tx .name { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: #000; }
+      .tx .date { font-size: 16px; letter-spacing: -0.01em; line-height: 100%; color: rgba(0,0,0,0.5); }
+      .tx .amt { flex-shrink: 0; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 100%; color: #000; white-space: nowrap; }
+
+      /* ---- Fixed chrome ---- */
+      .fab {
+        left: 313px; top: 735px; width: 64px; height: 64px; border-radius: 64px;
+        background: #2A0053; box-shadow: 0 4px 5.333px 1.333px rgba(0,0,0,0.1);
+        display: flex; align-items: center; justify-content: center; z-index: 6;
+      }
+      .home-indicator { left: 50%; bottom: 8px; width: 134px; height: 5px; border-radius: 100px; background: #fff; transform: translateX(-50%); z-index: 7; }
+    </style>
+  </head>
+  <body>
+    <div class="frame" id="frame" data-stage-target data-own-status-bar>
+      <!-- Status bar -->
+      <div class="abs status">
+        <div class="abs island"></div>
+        <svg class="abs time-vec" width="37" height="14" viewBox="0 0 37 14" fill="none">
+          <path d="M4.937 0C2.054 0 0 1.978 0 4.685C0 4.685 0 4.704 0 4.704C0 7.236 1.787 9.102 4.338 9.102C6.162 9.102 7.323 8.169 7.811 7.116C7.811 7.116 7.995 7.116 7.995 7.116C7.995 7.217 7.986 7.319 7.986 7.42C7.884 9.971 6.991 12.041 4.882 12.041C3.712 12.041 2.892 11.431 2.542 10.498C2.542 10.498 2.515 10.405 2.515 10.405C2.515 10.405 0.175 10.405 0.175 10.405C0.175 10.405 0.193 10.507 0.193 10.507C0.617 12.549 2.441 14 4.882 14C8.225 14 10.242 11.339 10.242 6.848C10.242 6.848 10.242 6.829 10.242 6.829C10.242 2.024 7.774 0 4.937 0ZM4.928 7.273C3.417 7.273 2.321 6.164 2.321 4.62C2.321 4.62 2.321 4.602 2.321 4.602C2.321 3.114 3.491 1.941 4.955 1.941C6.429 1.941 7.581 3.133 7.581 4.657C7.581 4.657 7.581 4.676 7.581 4.676C7.581 6.182 6.429 7.273 4.928 7.273Z" fill="#000"/>
+          <path d="M14.424 5.027C15.272 5.027 15.889 4.38 15.889 3.567C15.889 2.745 15.272 2.107 14.424 2.107C13.586 2.107 12.96 2.745 12.96 3.567C12.96 4.38 13.586 5.027 14.424 5.027ZM14.424 11.884C15.272 11.884 15.889 11.246 15.889 10.424C15.889 9.601 15.272 8.964 14.424 8.964C13.586 8.964 12.96 9.601 12.96 10.424C12.96 11.246 13.586 11.884 14.424 11.884Z" fill="#000"/>
+          <path d="M25.054 13.667C25.054 13.667 27.329 13.667 27.329 13.667C27.329 13.667 27.329 11.108 27.329 11.108C27.329 11.108 29.116 11.108 29.116 11.108C29.116 11.108 29.116 9.139 29.116 9.139C29.116 9.139 27.329 9.139 27.329 9.139C27.329 9.139 27.329 0.333 27.329 0.333C27.329 0.333 23.967 0.333 23.967 0.333C22.161 3.086 20.273 6.154 18.551 9.158C18.551 9.158 18.551 11.108 18.551 11.108C18.551 11.108 25.054 11.108 25.054 11.108C25.054 11.108 25.054 13.667 25.054 13.667ZM20.761 9.195C20.761 9.195 20.761 9.056 20.761 9.056C22.051 6.792 23.589 4.325 24.952 2.236C24.952 2.236 25.09 2.236 25.09 2.236C25.09 2.236 25.09 9.195 25.09 9.195C25.09 9.195 20.761 9.195 20.761 9.195Z" fill="#000"/>
+          <path d="M34.624 13.667C34.624 13.667 37 13.667 37 13.667C37 13.667 37 0.333 37 0.333C37 0.333 34.633 0.333 34.633 0.333C34.633 0.333 31.16 2.782 31.16 2.782C31.16 2.782 31.16 5.027 31.16 5.027C31.16 5.027 34.467 2.68 34.467 2.68C34.467 2.68 34.624 2.68 34.624 2.68C34.624 2.68 34.624 13.667 34.624 13.667Z" fill="#000"/>
+        </svg>
+        <svg class="abs sig" width="22" height="13" viewBox="0 0 22 13" fill="none">
+          <rect x="0" y="8" width="4" height="5" rx="1.5" fill="#000"/>
+          <rect x="6" y="6" width="4" height="7" rx="1.5" fill="#000"/>
+          <rect x="12" y="3" width="4" height="10" rx="1.5" fill="#000"/>
+          <rect x="18" y="0" width="4" height="13" rx="1.5" fill="#000"/>
+        </svg>
+        <svg class="abs wifi" width="17" height="13" viewBox="0 0 17 13" fill="none">
+          <path d="M8.5 11.6 6.2 9.1a3.3 3.3 0 0 1 4.6 0L8.5 11.6ZM4.6 7.4a6 6 0 0 1 7.8 0l1.5-1.6a8.2 8.2 0 0 0-10.8 0l1.5 1.6ZM1.5 4.1a10.7 10.7 0 0 1 14 0L17 2.5a12.9 12.9 0 0 0-17 0l1.5 1.6Z" fill="#000"/>
+        </svg>
+        <svg class="abs batt" width="28" height="13" viewBox="0 0 28 13" fill="none">
+          <rect x="0.5" y="0.5" width="24" height="12" rx="3.5" stroke="#000"/>
+          <rect x="2" y="2" width="21" height="9" rx="2" fill="#000"/>
+          <rect x="26" y="4" width="1.5" height="4.5" rx="0.75" fill="#000"/>
+        </svg>
+      </div>
+
+      <img class="abs back" src="assets/026-CARD-PERSPECTIVE/icon-arrow-left.svg" width="24" height="24" alt="" />
+
+      <!-- Travels 1:1 with the scroll, and passes BEHIND the card -->
+      <div class="abs rig rig-back" id="rigBack">
+        <div class="abs balance" id="balance">
+          <div class="label">Spending Balance</div>
+          <div class="amount">$12,947</div>
+          <div class="meter">
+            <div class="track"><div class="fill"></div></div>
+            <div class="caption">$43.00 spent this month</div>
+          </div>
+        </div>
+
+        <div class="abs tabs" id="tabs">
+          <div class="group">
+            <div class="pill on">
+              <img src="assets/026-CARD-PERSPECTIVE/icon-credit-card.svg" width="16" height="16" alt="" />
+              <span>Details</span>
+            </div>
+            <div class="pill off">
+              <img src="assets/026-CARD-PERSPECTIVE/icon-settings.svg" width="16" height="16" alt="" />
+              <span>Controls</span>
+            </div>
+            <div class="pill off">
+              <img src="assets/026-CARD-PERSPECTIVE/icon-passcode-lock.svg" width="16" height="16" alt="" />
+              <span>PIN</span>
+            </div>
+          </div>
+          <div class="eye-btn">
+            <svg width="16" height="16" viewBox="0 0 22 16" fill="none">
+              <path d="M1 8C1 8 4.6 1 11 1C17.4 1 21 8 21 8C21 8 17.4 15 11 15C4.6 15 1 8 1 8ZM13.5 8C13.5 9.381 12.381 10.5 11 10.5C9.619 10.5 8.5 9.381 8.5 8C8.5 6.619 9.619 5.5 11 5.5C12.381 5.5 13.5 6.619 13.5 8Z" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- The card sits between the two rig layers — over the balance and tabs,
+           under the detail panel — exactly as the two design states stack. -->
+      <div class="abs card-slide" id="cardSlide">
+        <div class="card-face" id="cardFace">
+          <img class="art" src="assets/026-CARD-PERSPECTIVE/card-face.svg" alt="" />
+          <img class="visa" src="assets/026-CARD-PERSPECTIVE/visa-logo.png" alt="" />
+        </div>
+      </div>
+
+      <!-- Travels 1:1 with the scroll, and rides OVER the card -->
+      <div class="abs rig rig-front" id="rigFront">
+        <div class="abs details">
+          <div class="inner">
+            <div class="drow">
+              <div class="pair"><span class="k">Card number</span><span class="v">**** **** **** 1234</span></div>
+              <img src="assets/026-CARD-PERSPECTIVE/icon-copy.svg" width="18" height="18" alt="" />
+            </div>
+            <div class="rule"></div>
+            <div class="drow">
+              <div class="pair"><span class="k">Card holder name</span><span class="v">Rooshan Aziz</span></div>
+              <img src="assets/026-CARD-PERSPECTIVE/icon-copy.svg" width="18" height="18" alt="" />
+            </div>
+            <div class="rule"></div>
+            <div class="drow">
+              <div class="pair"><span class="k">Expiry</span><span class="v">**/**</span></div>
+              <img src="assets/026-CARD-PERSPECTIVE/icon-copy.svg" width="18" height="18" alt="" />
+            </div>
+            <div class="rule"></div>
+            <div class="drow">
+              <div class="pair"><span class="k">CVC</span><span class="v">***</span></div>
+              <img src="assets/026-CARD-PERSPECTIVE/icon-copy.svg" width="18" height="18" alt="" />
+            </div>
+          </div>
+        </div>
+
+        <div class="abs tx-head">Card transactions</div>
+
+        <div class="abs tx tx-1" id="tx1">
+          <div class="tile transfer">
+            <img src="assets/026-CARD-PERSPECTIVE/icon-arrow-narrow-up-right.svg" width="24" height="24" alt="" style="transform: rotate(180deg);" />
+          </div>
+          <div class="meta"><span class="name">Checking account</span><span class="date">May 14 | 1:28</span></div>
+          <span class="amt">$250</span>
+        </div>
+
+        <div class="abs tx tx-2" id="tx2">
+          <div class="tile merchant emirates"></div>
+          <div class="meta"><span class="name">Emirates</span><span class="date">May 12 | 2:20</span></div>
+          <span class="amt">$1245</span>
+        </div>
+
+        <div class="abs tx tx-3" id="tx3">
+          <div class="tile merchant notion"></div>
+          <div class="meta"><span class="name">Notion Inc</span><span class="date">May 1 | 12:00</span></div>
+          <span class="amt">$210</span>
+        </div>
+      </div>
+
+      <div class="abs fab">
+        <img src="assets/026-CARD-PERSPECTIVE/icon-plus.svg" width="24" height="24" alt="" />
+      </div>
+      <div class="abs home-indicator"></div>
+    </div>
+
+    <script>
+      const frame = document.getElementById('frame');
+      const rigs = [document.getElementById('rigBack'), document.getElementById('rigFront')];
+      const balance = document.getElementById('balance');
+      const tabs = document.getElementById('tabs');
+      const cardSlide = document.getElementById('cardSlide');
+      const cardFace = document.getElementById('cardFace');
+      const tx2 = document.getElementById('tx2');
+      const tx3 = document.getElementById('tx3');
+
+      // ---- The numbers, all read off the two design frames -------------------
+      // Content travel: "Card transactions" 631 → 482, rows 659/743/827 →
+      // 510/594/678. One constant covers all of it.
+      const SCROLL_MAX = 149;
+      // The card only travels ~82px in that same span (centre 291 → 209.4), so
+      // it lags the page — the parallax is what makes it read as a hero. The
+      // constant is 7.5px short of that because a perspective projection isn't
+      // symmetric: the near edge grows more than the far edge shrinks, pushing
+      // the card's *visual* centre below its element centre by that much.
+      const CARD_LAG = 74.12;
+      const TILT = 55; // degrees at rest
+      // The tilt finishes before the scroll does, so the card visibly locks flat
+      // and the last stretch of the gesture is pure travel.
+      const TILT_SPAN = 0.85;
+      // Collapsed stack: rows 2 and 3 tuck under the front row, scaled down to
+      // the design's 341 / 303 widths. The offsets are set from where their
+      // BOTTOM edges land (751 and 761, against the front row's 731) rather
+      // than their tops — that peek is the only part of them you can see, and
+      // the scale-down moves the bottom edge as well as the width.
+      const STACK = [
+        { el: tx2, dy: 751 - 72 * (341 / 361) - 743, scale: 341 / 361, alpha: 1 },
+        { el: tx3, dy: 761 - 72 * (303 / 361) - 827, scale: 303 / 361, alpha: 0.5 },
+      ];
+      const STACK_DELAY = 0.15; // the list starts fanning out after the card moves
+
+      const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+      let scroll = 0;
+
+      function render(y) {
+        scroll = Math.max(0, Math.min(SCROLL_MAX, y));
+        const p = scroll / SCROLL_MAX;
+
+        gsap.set(rigs, { y: -scroll });
+
+        // Card: lags the rig, and un-tilts to a true 0°.
+        gsap.set(cardSlide, { y: CARD_LAG * (1 - p) });
+        const tiltP = clamp01(p / TILT_SPAN);
+        const deg = TILT * (1 - tiltP);
+        gsap.set(cardFace, { rotateX: deg });
+        // The cast shadow tightens as the card lies down.
+        cardFace.style.boxShadow =
+          `0 ${4 + 10 * (1 - tiltP)}px ${12 + 20 * (1 - tiltP)}px rgba(0,0,0,${0.07 + 0.11 * (1 - tiltP)})`;
+
+        // Balance parallaxes up a little faster than the page, and clears early.
+        gsap.set(balance, { y: -30 * p, scale: 1 - 0.06 * p, opacity: 1 - clamp01(p / 0.5) });
+
+        // Tab row clears before the flattening card would reach it.
+        gsap.set(tabs, { y: -20 * p, opacity: 1 - clamp01(p / 0.45) });
+
+        // Peeking stack fans out into the list.
+        const sp = clamp01((p - STACK_DELAY) / (1 - STACK_DELAY));
+        STACK.forEach(({ el, dy, scale, alpha }) => {
+          gsap.set(el, {
+            y: dy * (1 - sp),
+            scale: scale + (1 - scale) * sp,
+            opacity: alpha + (1 - alpha) * sp,
+          });
+        });
+      }
+
+      render(0);
+
+      // ---- Live interaction: wheel and drag both drive the same scroll value.
+      frame.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        render(scroll + e.deltaY);
+      }, { passive: false });
+
+      let dragFrom = null;
+      frame.addEventListener('pointerdown', (e) => {
+        dragFrom = { y: e.clientY, scroll };
+        frame.setPointerCapture(e.pointerId);
+      });
+      frame.addEventListener('pointermove', (e) => {
+        if (!dragFrom) return;
+        render(dragFrom.scroll - (e.clientY - dragFrom.y));
+      });
+      const endDrag = () => { dragFrom = null; };
+      frame.addEventListener('pointerup', endDrag);
+      frame.addEventListener('pointercancel', endDrag);
+
+      // ---- Recording hook: the offline director drives GSAP's own clock and
+      // can't synthesize a real scroll gesture, so it calls this instead to
+      // reproduce the exact same motion deterministically (same convention as
+      // 009's __demoPull / 010's __demoShuffle).
+      window.__demoScroll = {
+        to(y, duration = 1.2, ease = 'power2.inOut') {
+          const proxy = { y: scroll };
+          return gsap.to(proxy, { y, duration, ease, onUpdate: () => render(proxy.y) });
+        },
+        max: SCROLL_MAX,
+      };
+
+      // The Stage panel's "Save Recording" button always renders with the
+      // _auto-hold storyboard, which calls this (if it exists) at t=0 and then
+      // simply waits. Without it the button would capture a still of the
+      // resting state — the whole clip is the scroll, so the beats live here,
+      // matching record/storyboards/026-card-perspective-scroll.js. Set the
+      // panel's "Hold" to 6 sec to catch the full sequence.
+      window.__recordSettle = () => {
+        render(0);
+        const proxy = { y: 0 };
+        const drive = { onUpdate: () => render(proxy.y), ease: 'power2.inOut' };
+        return gsap.timeline()
+          .to(proxy, { y: SCROLL_MAX, duration: 1.5, ...drive }, 0.9)
+          .to(proxy, { y: 0, duration: 1.2, ...drive }, 4.5);
+      };
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

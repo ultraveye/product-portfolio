@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Share Invoice — Radial Multi-Action</title>
+    <meta name="description" content="Tap an invoice out of the grid and it grows into the document. Press the paper and four actions deal out from under its bottom-right corner — drag toward one and let go. Opening, choosing and committing are a single gesture; each action lands differently." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+      /* ================================================================
+         Phone artboard — 393x852, matching the source frames 1:1. Every
+         number below was measured off the two reference exports (786x1704,
+         i.e. @2x) and halved, so this is a pixel port, not an eyeball.
+         ================================================================ */
+      .frame {
+        position: relative;
+        width: 393px;
+        height: 852px;
+        border-radius: 48px;
+        overflow: clip;
+        background: #EEEEEE;           /* list bg; the detail state dims it to #DADADA */
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif;
+        color: #000;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: none;
+      }
+      .abs { position: absolute; }
+
+      /* ---- Ambient purple light -------------------------------------
+         Only the detail export carries these. Sampling the background
+         against the flat list grey solves exactly: they are #2A0053 at
+         30% (bottom-right) and ~12% (upper-left), heavily blurred. They
+         fade in as the document comes forward, which is what sells the
+         detail view as a presentation rather than another page. ---- */
+      .bloom { position: absolute; border-radius: 50%; filter: blur(32px); opacity: 0; pointer-events: none; }
+      .bloom--tl { left: -70px; top:  88px; width: 140px; height: 140px; background: rgba(42, 0, 83, 0.155); }
+      .bloom--br { left: 305px; top: 723px; width: 150px; height: 150px; background: rgba(42, 0, 83, 0.30); }
+
+      /* ---- Status bar (drawn by the prototype, hence data-own-status-bar) ---- */
+      .status { left: 0; top: 0; width: 393px; height: 60px; z-index: 40; pointer-events: none; }
+      .island { left: 133px; top: 12px; width: 126px; height: 36px; border-radius: 18px; background: #000; }
+      .time-vec { left: 49px; top: 23px; }
+      .sig  { left: 278px; top: 24px; }
+      .wifi { left: 305px; top: 23px; }
+      .batt { left: 332px; top: 24px; }
+
+      /* ================================================================
+         The invoice document.
+
+         Authored once at A4 (595x842) with real document type sizes, then
+         scaled to wherever it needs to be. The reference proves the source
+         artboard was A4: 269/595 and 381/842 are both 0.4521. Working in
+         document space means the grid thumbnail and the full view are the
+         same element at two scales, and the open transition is one number
+         moving — no second, smaller layout to keep in sync.
+
+         DOC_DETAIL = 0.4521   -> 269 x 381  (detail)
+         DOC_THUMB  = 0.1840   -> 109.5 x 155 (grid cell)
+         ================================================================ */
+      .doc {
+        position: relative;
+        width: 595px;
+        height: 842px;
+        background: #fff;
+        /* An invoice is set in a neutral grotesk, not the OS UI face — and
+           pinning it to Helvetica makes the cap-height maths below exact. */
+        font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
+        overflow: hidden;
+      }
+      /* Text is positioned by the CAP TOP measured off the export, because
+         that is what you can actually see an edge of in a screenshot. With
+         line-height:1 Helvetica puts the cap 0.053em below the box top, so
+         every row subtracts that back out. */
+      .doc .t {
+        position: absolute;
+        font-size: 16px;
+        line-height: 1;
+        font-weight: 400;
+        color: #000;
+        white-space: nowrap;
+        top: calc(var(--y) * 1px - 0.85px);
+      }
+      .doc .t.l  { left: 87px; }                        /* left column   */
+      .doc .t.r  { left: 351px; }                       /* right column  */
+      .doc .t.ra { right: 42px; text-align: right; }    /* money column  */
+      .doc .t.b  { font-weight: 700; }
+
+      .doc .doc-title {
+        position: absolute;
+        left: 143px;
+        top: 41px;                                      /* cap top 45.3 - 80*0.053 */
+        font-size: 80px;
+        line-height: 1;
+        font-weight: 400;
+        letter-spacing: -0.03em;                        /* measured 311px wide, not 329 */
+        color: #000;
+      }
+      /* Hairlines. 2px in document space lands at 0.9px on the phone, which
+         is the soft sub-pixel rule the export shows. */
+      .doc .rule { position: absolute; left: 73px; width: 495px; height: 2px; background: #000; }
+      /* Binder punches down the left margin — the one piece of character in
+         the document, and the thing that still reads at thumbnail size. */
+      .doc .hole { position: absolute; left: 26.5px; width: 17.7px; height: 17.7px; border-radius: 50%; background: #000; }
+
+      /* ---- The document as it sits on the stage -----------------------
+         A positioning wrapper carries translate+scale (origin 0 0, so x/y
+         are the card's top-left in frame coordinates). Press feedback goes
+         on .doc itself, which has its own centred origin — keeping the two
+         transforms from fighting over one element. ---- */
+      .stage-doc {
+        position: absolute;
+        left: 0; top: 0;
+        width: 595px; height: 842px;
+        transform-origin: 0 0;
+        z-index: 16;
+      }
+      .stage-doc .doc {
+        --tintOpacity: 0;
+        transform-origin: 50% 50%;
+        transition: box-shadow 0.25s ease;
+      }
+      .stage-doc[data-pressed] .doc { box-shadow: 0 16px 40px rgba(42, 0, 83, 0.15); }
+
+      /* ================================================================
+         THE FAN
+
+         Ported from the Radial block, with its contract kept and its
+         numbers taken from the design:
+
+           n 4 · spread 111deg · radius 106 · size 54 · stagger 28ms
+
+         Those are not picked by eye. The four circles in the reference
+         share a circumcentre at (237, 460) with r = 106 and a 37deg step,
+         so the arc is simply what was already drawn. The block's own gap
+         identity confirms it clears:
+
+           gap = 2*R*sin(step/2) - SIZE
+               = 2*106*sin(18.5) - 54 = 13.3px
+
+         One departure from the block: it centres its arc on straight up.
+         Here the arc points down-right at 52deg, out of the document's
+         bottom-right corner and into the empty half of the screen, so the
+         fan needs a --base to aim it. Everything else is unchanged.
+         ================================================================ */
+      .fan-arc {
+        position: absolute;
+        left: 237px; top: 460px;      /* the circumcentre — under the paper */
+        width: 0; height: 0;
+        --n: 4;
+        --base: 52deg;
+        --spread: 111deg;
+        --step: 37deg;                /* spread / (n - 1), precomputed — see below */
+        --radius: 106px;
+        --size: 54px;
+        --stagger: 28ms;
+        z-index: 15;                  /* BELOW .stage-doc: they live under the sheet */
+      }
+      .fan-opt {
+        /* CSS does its own trigonometry; --i is the only thing markup sets.
+           --step is handed in already divided rather than written as
+           `var(--spread) / (var(--n) - 1)`: dividing by a var() expression
+           is the newest corner of calc(), and a browser that cannot resolve
+           it throws out this whole declaration — which leaves all four
+           options stacked at the centre, under the paper, invisible. The
+           trigonometry that matters still happens here. */
+        --a: calc(var(--base) - var(--spread) / 2 + var(--step) * var(--i));
+        position: absolute;
+        left: calc(var(--size) / -2);
+        top:  calc(var(--size) / -2);
+        width: var(--size);
+        height: var(--size);
+        scale: 1;
+        opacity: 1;
+        transform: translate(calc(cos(var(--a)) * var(--radius)),
+                             calc(sin(var(--a)) * var(--radius)));
+        transition:
+          transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+          scale     0.44s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity   0.24s ease;
+        transition-delay: calc(var(--i) * var(--stagger));
+      }
+      /* Shut, they all sit under the core. No delay on the way home —
+         dealing out is a flourish, putting away should not be. */
+      .fan-arc:not([data-open]) .fan-opt {
+        transform: none;
+        scale: 0.4;
+        opacity: 0;
+        transition-delay: 0ms;
+        pointer-events: none;
+      }
+      /* Going back to the grid, the fan closes on the paper's own clock — same
+         0.55s and the same power3.inOut curve as the flight home — so the
+         menu and the invoice put themselves away as one movement. */
+      .fan-arc[data-closing]:not([data-open]) .fan-opt {
+        transition:
+          transform 0.55s cubic-bezier(0.65, 0, 0.35, 1),
+          scale     0.55s cubic-bezier(0.65, 0, 0.35, 1),
+          opacity   0.55s cubic-bezier(0.65, 0, 0.35, 1);
+      }
+      /* The visible circle is a separate element so aim-state scaling never
+         collides with the open/shut scale above. */
+      .fan-face {
+        width: 100%; height: 100%;
+        display: grid; place-items: center;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 6px 18px rgba(42, 0, 83, 0.14), 0 1px 3px rgba(0, 0, 0, 0.06);
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+      }
+      .fan-opt[data-aim]      .fan-face { transform: scale(1.14); box-shadow: 0 10px 26px rgba(42, 0, 83, 0.24); }
+      .fan-arc[data-aiming] .fan-opt:not([data-aim]) .fan-face { transform: scale(0.9); opacity: 0.5; }
+      .fan-face svg { display: block; width: 24px; height: 24px; }
+
+      /* ================================================================
+         List screen
+         ================================================================ */
+      .screen { position: absolute; inset: 0; }
+      /* Full-bleed layer purely so the header/search/FAB can be placed in
+         frame coordinates and faded as one. It must never eat a tap meant
+         for the grid underneath it. */
+      .list-chrome { position: absolute; inset: 0; z-index: 14; pointer-events: none; }
+
+      .back {
+        left: 16px; top: 78px; width: 40px; height: 40px;
+        border-radius: 50%; background: #F4F4F4;
+        display: grid; place-items: center;
+      }
+      .back svg { width: 20px; height: 20px; }
+
+      .title {
+        left: 0; top: 91px; width: 393px;
+        text-align: center;
+        font-size: 24px; font-weight: 700; line-height: 1; letter-spacing: -0.02em;
+        color: #2A0053;
+      }
+
+      .pills { left: 16px; top: 134px; display: flex; gap: 12px; }
+      .pill {
+        height: 28px; padding: 0 12px;
+        display: flex; align-items: center;
+        border-radius: 999px;
+        background: #fff; color: #2A0053;
+        font-size: 16px; font-weight: 500; line-height: 1; letter-spacing: -0.01em;
+        white-space: nowrap;
+      }
+      .pill[data-on] { background: #2A0053; color: #fff; }
+
+      .grid { position: absolute; inset: 0; z-index: 10; }
+      .cell { position: absolute; width: 109.5px; }
+      .thumb {
+        width: 109.5px; height: 155px;
+        background: #fff;
+        overflow: hidden;
+        position: relative;
+      }
+      .thumb .doc { transform-origin: 0 0; }
+      .cell .label {
+        margin-top: 10px;
+        text-align: center;
+        font-size: 12px; line-height: 12px; letter-spacing: -0.01em;
+      }
+      .cell .label .id  { font-weight: 500; color: #000; }
+      .cell .label .when { font-weight: 400; color: #777; }
+
+      .searchbar {
+        left: 16px; top: 760px; width: 288px; height: 56px;
+        border-radius: 999px; background: #fff;
+        display: flex; align-items: center; gap: 10px;
+        padding: 0 16px;
+      }
+      .searchbar svg { width: 18px; height: 18px; flex: none; }
+      .searchbar span { font-size: 16px; font-weight: 400; color: #000; }
+      .fab {
+        left: 321px; top: 760px; width: 56px; height: 56px;
+        border-radius: 50%; background: #2A0053;
+        display: grid; place-items: center;
+      }
+      .fab svg { width: 24px; height: 24px; }
+
+      /* Tint the paper for the one destructive action, so the commit does
+         not read the same as the other three. */
+      .stage-doc .doc::after {
+        content: ''; position: absolute; inset: 0;
+        background: #FF6868; opacity: var(--tintOpacity); pointer-events: none;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="frame" id="frame" data-own-status-bar>
+      <div class="bloom bloom--tl" id="bloomTL"></div>
+      <div class="bloom bloom--br" id="bloomBR"></div>
+
+      <!-- ---- Status bar ---- -->
+      <div class="abs status">
+        <div class="abs island"></div>
+        <svg class="abs time-vec" width="37" height="14" viewBox="0 0 37 14" fill="none">
+          <path d="M4.937 0C2.054 0 0 1.978 0 4.685C0 4.685 0 4.704 0 4.704C0 7.236 1.787 9.102 4.338 9.102C6.162 9.102 7.323 8.169 7.811 7.116C7.811 7.116 7.995 7.116 7.995 7.116C7.995 7.217 7.986 7.319 7.986 7.42C7.884 9.971 6.991 12.041 4.882 12.041C3.712 12.041 2.892 11.431 2.542 10.498C2.542 10.498 2.515 10.405 2.515 10.405C2.515 10.405 0.175 10.405 0.175 10.405C0.175 10.405 0.193 10.507 0.193 10.507C0.617 12.549 2.441 14 4.882 14C8.225 14 10.242 11.339 10.242 6.848C10.242 6.848 10.242 6.829 10.242 6.829C10.242 2.024 7.774 0 4.937 0ZM4.928 7.273C3.417 7.273 2.321 6.164 2.321 4.62C2.321 4.62 2.321 4.602 2.321 4.602C2.321 3.114 3.491 1.941 4.955 1.941C6.429 1.941 7.581 3.133 7.581 4.657C7.581 4.657 7.581 4.676 7.581 4.676C7.581 6.182 6.429 7.273 4.928 7.273Z" fill="#000"/>
+          <path d="M14.424 5.027C15.272 5.027 15.889 4.38 15.889 3.567C15.889 2.745 15.272 2.107 14.424 2.107C13.586 2.107 12.96 2.745 12.96 3.567C12.96 4.38 13.586 5.027 14.424 5.027ZM14.424 11.884C15.272 11.884 15.889 11.246 15.889 10.424C15.889 9.601 15.272 8.964 14.424 8.964C13.586 8.964 12.96 9.601 12.96 10.424C12.96 11.246 13.586 11.884 14.424 11.884Z" fill="#000"/>
+          <path d="M25.054 13.667C25.054 13.667 27.329 13.667 27.329 13.667C27.329 13.667 27.329 11.108 27.329 11.108C27.329 11.108 29.116 11.108 29.116 11.108C29.116 11.108 29.116 9.139 29.116 9.139C29.116 9.139 27.329 9.139 27.329 9.139C27.329 9.139 27.329 0.333 27.329 0.333C27.329 0.333 23.967 0.333 23.967 0.333C22.161 3.086 20.273 6.154 18.551 9.158C18.551 9.158 18.551 11.108 18.551 11.108C18.551 11.108 25.054 11.108 25.054 11.108C25.054 11.108 25.054 13.667 25.054 13.667ZM20.761 9.195C20.761 9.195 20.761 9.056 20.761 9.056C22.051 6.792 23.589 4.325 24.952 2.236C24.952 2.236 25.09 2.236 25.09 2.236C25.09 2.236 25.09 9.195 25.09 9.195C25.09 9.195 20.761 9.195 20.761 9.195Z" fill="#000"/>
+          <path d="M34.624 13.667C34.624 13.667 37 13.667 37 13.667C37 13.667 37 0.333 37 0.333C37 0.333 34.633 0.333 34.633 0.333C34.633 0.333 31.16 2.782 31.16 2.782C31.16 2.782 31.16 5.027 31.16 5.027C31.16 5.027 34.467 2.68 34.467 2.68C34.467 2.68 34.624 2.68 34.624 2.68C34.624 2.68 34.624 13.667 34.624 13.667Z" fill="#000"/>
+        </svg>
+        <svg class="abs sig" width="22" height="13" viewBox="0 0 22 13" fill="none">
+          <rect x="0" y="8" width="4" height="5" rx="1.5" fill="#000"/>
+          <rect x="6" y="6" width="4" height="7" rx="1.5" fill="#000"/>
+          <rect x="12" y="3" width="4" height="10" rx="1.5" fill="#000"/>
+          <rect x="18" y="0" width="4" height="13" rx="1.5" fill="#000"/>
+        </svg>
+        <svg class="abs wifi" width="18" height="14" viewBox="0 0 18 14" fill="none">
+          <path d="M9 13.2 0.6 4.6A11.9 11.9 0 0 1 9 1.1a11.9 11.9 0 0 1 8.4 3.5L9 13.2Z" fill="#000"/>
+        </svg>
+        <svg class="abs batt" width="28" height="13" viewBox="0 0 28 13" fill="none">
+          <rect x="0.5" y="0.5" width="24" height="12" rx="3.5" stroke="#000"/>
+          <rect x="2" y="2" width="21" height="9" rx="2" fill="#000"/>
+          <rect x="26" y="4" width="1.5" height="4.5" rx="0.75" fill="#000"/>
+        </svg>
+      </div>
+
+      <!-- ---- List screen ---- -->
+      <div class="screen">
+        <div class="grid" id="grid"></div>
+        <div class="list-chrome" id="listChrome">
+          <div class="abs back">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#2A0053" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </div>
+          <div class="abs title">Maqsad Tech&hellip;</div>
+          <div class="abs pills">
+            <div class="pill" data-on>All</div>
+            <div class="pill">Unpaid</div>
+            <div class="pill">Paid</div>
+          </div>
+          <div class="abs searchbar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Search</span>
+          </div>
+          <div class="abs fab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---- Detail screen: the fan lives under the document ---- -->
+      <div class="fan-arc" id="fan"></div>
+      <div class="stage-doc" id="hero"></div>
+    </div>
+
+    <script>
+      /* ==================================================================
+         Geometry. Every constant here came off the reference exports; see
+         the comment block on .fan-arc for how the arc was recovered.
+         ================================================================== */
+      const DOC_W = 595, DOC_H = 842;
+      const DOC_DETAIL = 0.4521;                 // 595 -> 269px card
+      const CARD_X = 16, CARD_Y = 125;
+      const FAN_X = 237, FAN_Y = 460;            // .fan-arc's left/top — the arc's centre
+
+      const COL_W = 109.5, COL_GAP = 16.25, GRID_X = 16, GRID_Y = 178.5, ROW_PITCH = 212;
+      const DOC_THUMB = COL_W / DOC_W;           // 0.1840
+
+      const N = 4, BASE = 52, SPREAD = 111, RADIUS = 106, STEP = SPREAD / (N - 1);   // 37deg
+      const DEAD = 14;                           // under this it is still a tap
+      /* One half-step of slop past each end. The block's fan is the whole
+         gesture surface; this one occupies 111deg of a 360deg circle, so
+         without a limit a drag up and to the left would still commit
+         Duplicate. Past this, aim is null and the release cancels. */
+      const SLOP = SPREAD / 2 + STEP / 2;        // 74deg either side of BASE
+
+      const ICON = {
+        duplicate: '<path d="M8 8h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
+        download:  '<path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M4 21h16"/>',
+        send:      '<path d="M21.5 2.5 3 10.2l7.6 3.2 3.2 7.6 7.7-18.5Z"/><path d="M21.5 2.5 10.6 13.4"/>',
+        delete:    '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+        check:     '<path d="m4 12 5 5L20 6"/>',
+      };
+
+      /* The fan, in index order. --i 0 is the top of the arc (-3.5deg, the
+         copy button in the export) and --i 3 its foot (107.5deg, the bin).
+         That ordering is not arbitrary: it puts Send at 70.5deg, which is
+         where a thumb resting on the paper naturally drags. */
+      const ARC = [
+        { key: 'duplicate', label: 'Duplicate', colour: '#2A0053' },
+        { key: 'download',  label: 'Download',  colour: '#2A0053' },
+        { key: 'send',      label: 'Send',      colour: '#2A0053' },
+        { key: 'delete',    label: 'Delete',    colour: '#FF6868' },
+      ];
+
+      const frame     = document.getElementById('frame');
+      const grid      = document.getElementById('grid');
+      const listChrome= document.getElementById('listChrome');
+      const fan       = document.getElementById('fan');
+      const hero      = document.getElementById('hero');
+      const bloomTL   = document.getElementById('bloomTL');
+      const bloomBR   = document.getElementById('bloomBR');
+
+      /* ==================================================================
+         The document, built once as a template and stamped wherever it is
+         needed. Positions are cap-tops measured off the export; see the
+         .doc .t rule for why they are offset rather than set directly.
+         ================================================================== */
+      function docHTML() {
+        const rows = [
+          [169, 'Jan. 7th, 2026',             'Maqsad technologies'],
+          [231, 'Muhammad Azeem',             ''],
+          [259, 'NTN: 290290292',             'maqsad.io'],
+          [286, 'D-19/6 Afnan Duplex',        'Maqsad office, 3rd floor'],
+          [306, 'Gulistan-e-Johar block 3-A', 'Shafi court, Merewether road.'],
+        ];
+        return `
+          <div class="doc">
+            <div class="doc-title">INVOICE</div>
+            <i class="rule" style="top:132px"></i>
+            ${rows.map(([y, l, r]) => `
+              <span class="t l" style="--y:${y}">${l}</span>
+              ${r ? `<span class="t r" style="--y:${y}">${r}</span>` : ''}`).join('')}
+            <i class="rule" style="top:353px"></i>
+            <span class="t l"  style="--y:391">Description</span>
+            <span class="t ra" style="--y:391">Cost</span>
+            <span class="t l"  style="--y:435">Product Design - Retainer</span>
+            <span class="t ra" style="--y:435">$1200</span>
+            <i class="rule" style="top:481px"></i>
+            <span class="t l b"  style="--y:519">TOTAL</span>
+            <span class="t ra b" style="--y:519">$1200</span>
+            ${[128.3, 312.4, 497.3, 681.7].map(y => `<i class="hole" style="top:${y - 8.85}px"></i>`).join('')}
+          </div>`;
+      }
+
+      /* ==================================================================
+         List state. Duplicate and Delete are real edits, so coming back
+         out of the detail view lands you on a grid that changed.
+         ================================================================== */
+      const SEED = [
+        { id: 'INV-001', when: 'Apr, 2026' },
+        { id: 'INV-002', when: 'Apr, 2026' },
+        { id: 'INV-003', when: 'Apr, 2026' },
+      ];
+      let invoices = SEED.map(v => ({ ...v }));
+      let nextNum = 4;
+      let openIndex = null;
+      let mode = 'list';                          // 'list' | 'opening' | 'detail' | 'busy'
+
+      function cellXY(i) {
+        return {
+          x: GRID_X + (i % 3) * (COL_W + COL_GAP),
+          y: GRID_Y + Math.floor(i / 3) * ROW_PITCH,
+        };
+      }
+
+      function renderGrid() {
+        grid.innerHTML = invoices.map((inv, i) => {
+          const { x, y } = cellXY(i);
+          return `
+            <div class="cell" data-i="${i}" style="left:${x}px; top:${y}px">
+              <div class="thumb">${docHTML()}</div>
+              <div class="label">
+                <div class="id">${inv.id}</div>
+                <div class="when">${inv.when}</div>
+              </div>
+            </div>`;
+        }).join('');
+        grid.querySelectorAll('.thumb .doc').forEach(d => { d.style.transform = `scale(${DOC_THUMB})`; });
+        grid.querySelectorAll('.cell').forEach(c => {
+          c.addEventListener('click', () => { if (mode === 'list') openDetail(+c.dataset.i); });
+        });
+      }
+
+      /* ---- Build the fan -------------------------------------------- */
+      fan.innerHTML = ARC.map((o, i) => `
+        <div class="fan-opt" data-i="${i}" style="--i:${i}">
+          <div class="fan-face">
+            <svg viewBox="0 0 24 24" fill="none" stroke="${o.colour}" stroke-width="1.9"
+                 stroke-linecap="round" stroke-linejoin="round">${ICON[o.key]}</svg>
+          </div>
+        </div>`).join('');
+      const opts = [...fan.querySelectorAll('.fan-opt')];
+
+      renderGrid();
+      hero.innerHTML = docHTML();
+      const heroDoc = hero.querySelector('.doc');
+
+      gsap.set(hero, { autoAlpha: 0 });
+
+      /* ---- Making sure the fan is actually on screen -------------------
+         The four options live UNDER the paper when shut, stacked at the arc
+         centre. That is the design, and it is also the one failure that
+         hides itself: if anything stops the polar transform from applying —
+         a browser that cannot resolve the declaration, an extension
+         stripping transforms, a stylesheet injected over the page — the
+         options never leave the centre, stay under the invoice, and the fan
+         looks like it simply did not open.
+
+         So placement is never assumed. It is measured, twice: once at load
+         with transitions suppressed (which reads the true target), and
+         again the first time the fan is actually opened, after the deal-out
+         has had time to finish. Either check failing switches the fan to
+         explicit inline transforms — the same numbers, written by hand. */
+      let TRIG = true;
+
+      function computeFallbackOffsets() {
+        opts.forEach((el, i) => {
+          const a = (BASE - SPREAD / 2 + STEP * i) * Math.PI / 180;
+          el.dataset.tx = (Math.cos(a) * RADIUS).toFixed(2) + 'px';
+          el.dataset.ty = (Math.sin(a) * RADIUS).toFixed(2) + 'px';
+        });
+      }
+
+      function paintFan(open) {
+        if (TRIG) return;
+        opts.forEach((el) => {
+          el.style.transform = open ? `translate(${el.dataset.tx}, ${el.dataset.ty})` : 'none';
+        });
+      }
+
+      // How far an option sits from the arc centre right now, in frame pixels.
+      function optDistance(i) {
+        const c = fan.getBoundingClientRect();
+        const r = opts[i].getBoundingClientRect();
+        const k = frame.getBoundingClientRect().width / 393 || 1;
+        return Math.hypot(r.left + r.width / 2 - c.left, r.top + r.height / 2 - c.top) / k;
+      }
+
+      function demoteToInlineTransforms(why) {
+        if (!TRIG) return;
+        TRIG = false;
+        computeFallbackOffsets();
+        paintFan(fan.hasAttribute('data-open'));
+        console.warn('[share-invoice] CSS could not place the fan (' + why +
+                     '); falling back to inline transforms.');
+      }
+
+      /* Probe 1 — at load, with transitions off so the measurement reads the
+         target rather than the start of an animation. Deferred past load so
+         the stage harness has finished wrapping and scaling the frame. */
+      function probeFanPlacement() {
+        const wasOpen = fan.hasAttribute('data-open');
+        opts.forEach((el) => { el.style.transition = 'none'; });
+        fan.setAttribute('data-open', '');
+        const moved = optDistance(0) > 40;
+        if (!wasOpen) fan.removeAttribute('data-open');
+        opts.forEach((el) => { el.style.transition = ''; });
+        if (!moved) demoteToInlineTransforms('load probe');
+      }
+      window.addEventListener('load', () => requestAnimationFrame(probeFanPlacement));
+
+      /* Probe 2 — the first real open. The deal-out is 440ms plus 28ms of
+         stagger per option, so by 700ms the last one has long arrived; if it
+         is still sitting on the centre, the transform never took. */
+      let fanVerified = false;
+      function verifyFanOnce() {
+        if (fanVerified) return;
+        fanVerified = true;
+        setTimeout(() => {
+          if (fan.hasAttribute('data-open') && optDistance(N - 1) < 40) {
+            demoteToInlineTransforms('open check');
+          }
+        }, 700);
+      }
+
+      /* ==================================================================
+         Opening: a manual FLIP. The thumbnail and the full card are the
+         same document at two scales, so the transition is one transform
+         travelling between two known values — no measuring, no plugin.
+         ================================================================== */
+      function openDetail(i) {
+        mode = 'opening';
+        openIndex = i;
+        const { x, y } = cellXY(i);
+        const cell = grid.querySelector(`.cell[data-i="${i}"]`);
+
+        gsap.set(hero, { autoAlpha: 1, x, y, scale: DOC_THUMB, transformOrigin: '0 0' });
+        gsap.set(cell.querySelector('.thumb'), { opacity: 0 });
+
+        const tl = gsap.timeline({
+          onComplete() { mode = 'detail'; },
+        });
+        tl.to(hero, { x: CARD_X, y: CARD_Y, scale: DOC_DETAIL, duration: 0.62, ease: 'power3.inOut' }, 0)
+          .to(frame, { backgroundColor: '#DADADA', duration: 0.5, ease: 'power2.inOut' }, 0)
+          .to([bloomTL, bloomBR], { opacity: 1, duration: 0.6, ease: 'power2.out' }, 0.05)
+          .to(listChrome, { autoAlpha: 0, duration: 0.28, ease: 'power2.in' }, 0)
+          .to(grid, { autoAlpha: 0, duration: 0.28, ease: 'power2.in' }, 0)
+          // Overlapping the card's arrival, not queued behind it: the options
+          // are already on their way out as the invoice finishes growing.
+          .call(() => openFan(false), null, 0.40);
+      }
+
+      function backToList(opts_ = {}) {
+        const { instant = false } = opts_;
+        const fanWasOpen = fan.hasAttribute('data-open');
+        fan.toggleAttribute('data-closing', fanWasOpen && !instant);
+        closeFan();
+        mode = 'list';
+        renderGrid();
+        gsap.set(grid, { autoAlpha: 1 });
+
+        /* Only the flight home borrows a thumbnail: the hero lands on it, so
+           that one cell stays hidden until the handover is done. After a
+           delete there is nothing to fly back into, and hiding a cell that
+           is not part of the animation just blanks it for half a second. */
+        const i = Math.min(openIndex ?? 0, invoices.length - 1);
+        const cell = instant || !invoices.length ? null : grid.querySelector(`.cell[data-i="${i}"]`);
+        const thumb = cell && cell.querySelector('.thumb');
+        if (thumb) gsap.set(thumb, { opacity: 0 });
+
+        const tl = gsap.timeline({
+          onComplete() {
+            if (thumb) gsap.set(thumb, { opacity: 1 });
+            gsap.set(hero, { autoAlpha: 0 });
+            gsap.set(fan, { clearProps: 'transform' });
+            fan.removeAttribute('data-closing');
+            openIndex = null;
+          },
+        });
+        if (instant) {
+          tl.set(hero, { autoAlpha: 0 }, 0);
+        } else {
+          const target = cellXY(i);
+          tl.to(hero, { x: target.x, y: target.y, scale: DOC_THUMB, duration: 0.55, ease: 'power3.inOut' }, 0);
+          /* The fan's centre is a fixed point under the paper's bottom-right
+             corner. Carry that point with the paper — same transform, same
+             clock — so the options fold into the corner as it shrinks home
+             instead of collapsing onto a spot the paper has already left. */
+          if (fanWasOpen) {
+            const k = DOC_THUMB / DOC_DETAIL;
+            const fx = target.x + (FAN_X - CARD_X) * k;
+            const fy = target.y + (FAN_Y - CARD_Y) * k;
+            tl.fromTo(fan, { x: 0, y: 0, scale: 1, transformOrigin: '0 0' },
+              { x: fx - FAN_X, y: fy - FAN_Y, scale: k, duration: 0.55, ease: 'power3.inOut' }, 0);
+          }
+        }
+        tl.to(frame, { backgroundColor: '#EEEEEE', duration: 0.45, ease: 'power2.inOut' }, 0)
+          .to([bloomTL, bloomBR], { opacity: 0, duration: 0.4, ease: 'power2.in' }, 0)
+          .to(listChrome, { autoAlpha: 1, duration: 0.3, ease: 'power2.out' }, 0.2);
+      }
+
+      /* ==================================================================
+         THE GESTURE
+
+         Opening, choosing and committing are one movement: press, drag
+         toward what you want, let go. A plain tap still works and leaves
+         the fan standing, because not everyone will find the drag — but
+         the drag is the point.
+         ================================================================== */
+      let origin = null, moved = false, aim = null, pressing = false;
+
+      function angleOf(dx, dy) { return Math.atan2(dy, dx) * 180 / Math.PI; }
+      function delta(a, b) { return Math.abs(((a - b + 540) % 360) - 180); }
+
+      function nearestByAngle(dx, dy) {
+        const ang = angleOf(dx, dy);
+        if (delta(ang, BASE) > SLOP) return null;          // pointed off the arc entirely
+        let best = null, bestD = Infinity;
+        for (let i = 0; i < N; i++) {
+          const d = delta(ang, BASE - SPREAD / 2 + STEP * i);
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        return best;
+      }
+
+      /* The fan out is the detail view's resting state — opening the invoice
+         deals it, so one tap on a thumbnail both enlarges the document and
+         puts the actions on the table. Pressing the paper afterwards is what
+         arms the drag, and that is the only thing that presses it. */
+      function openFan(pressed) {
+        fan.setAttribute('data-open', '');
+        paintFan(true);
+        verifyFanOnce();
+        if (pressed) pressPaper(true);
+      }
+
+      // Finger-down feedback: the sheet gives very slightly under the press.
+      function pressPaper(on) {
+        hero.toggleAttribute('data-pressed', on);
+        gsap.to(heroDoc, { scale: on ? 0.985 : 1, duration: on ? 0.24 : 0.3, ease: 'power2.out' });
+      }
+
+      function closeFan() {
+        fan.removeAttribute('data-open');
+        paintFan(false);
+        fan.removeAttribute('data-aiming');
+        setAim(null);
+        pressPaper(false);
+      }
+
+      function setAim(next) {
+        if (next === aim) return;
+        aim = next;
+        opts.forEach((el, i) => el.toggleAttribute('data-aim', i === aim));
+        fan.toggleAttribute('data-aiming', aim !== null);
+      }
+
+      function framePoint(e) {
+        const r = frame.getBoundingClientRect();
+        // The stage harness can scale the frame; divide it back out so the
+        // 14px dead zone stays 14 frame pixels at any zoom.
+        const k = r.width / 393;
+        return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
+      }
+
+      function overCard(p) {
+        return p.x >= CARD_X && p.x <= CARD_X + DOC_W * DOC_DETAIL &&
+               p.y >= CARD_Y && p.y <= CARD_Y + DOC_H * DOC_DETAIL;
+      }
+
+      frame.addEventListener('pointerdown', (e) => {
+        if (mode !== 'detail') return;
+        const p = framePoint(e);
+
+        const hitOpt = e.target.closest('.fan-opt');
+        if (hitOpt && fan.hasAttribute('data-open')) return;   // tap-to-pick, handled on click
+
+        if (!overCard(p)) {
+          // The fan is not a mode you dismiss any more, so the backdrop has
+          // one meaning: go back to the grid.
+          backToList();
+          return;
+        }
+
+        pressing = true;
+        origin = p;
+        moved = false;
+        frame.setPointerCapture(e.pointerId);
+        openFan(true);
+      });
+
+      frame.addEventListener('pointermove', (e) => {
+        if (!pressing) return;
+        const p = framePoint(e);
+        const dx = p.x - origin.x, dy = p.y - origin.y;
+        if (Math.hypot(dx, dy) < DEAD) return setAim(null);    // still a tap
+        moved = true;
+        setAim(nearestByAngle(dx, dy));
+      });
+
+      frame.addEventListener('pointerup', (e) => {
+        if (!pressing) return;
+        pressing = false;
+        try { frame.releasePointerCapture(e.pointerId); } catch {}
+        if (moved && aim !== null) commit(aim);
+        else { setAim(null); pressPaper(false); }   // aimed at nothing, or never moved
+      });
+
+      // The second path: fan already open, tap a circle.
+      opts.forEach((el, i) => el.addEventListener('click', () => {
+        if (mode === 'detail' && fan.hasAttribute('data-open')) commit(i);
+      }));
+
+      /* ==================================================================
+         Commits. Four actions that all start from the same gesture should
+         not all end the same way — the landing is what tells you which one
+         you picked, after your finger has already left the glass.
+         ================================================================== */
+      function commit(i) {
+        mode = 'busy';
+        const action = ARC[i].key;
+        // Snap the aimed circle, then send the whole fan home with no
+        // stagger — the flourish belongs to the opening, not the exit.
+        gsap.fromTo(opts[i].querySelector('.fan-face'),
+          { scale: 1.14 }, { scale: 0.86, duration: 0.12, yoyo: true, repeat: 1, ease: 'power2.inOut' });
+        gsap.delayedCall(0.14, closeFan);
+
+        ({ send: doSend, download: doDownload, duplicate: doDuplicate, delete: doDelete })[action]();
+      }
+
+      /* Send is the one action that takes the document off this screen for
+         good, so it hands the screen back to the grid rather than restoring
+         the invoice. Sliding the same sheet back in after watching it fly
+         away read as the invoice returning, not as it being sent. Download
+         and Duplicate still stay put, because there the document is still
+         the thing you are looking at. */
+      function doSend() {
+        const tl = gsap.timeline();
+        tl.to(heroDoc, { scale: 1.03, duration: 0.2, ease: 'power2.out' }, 0.14)
+          // Off along the plane's own heading, not just "up".
+          .to(hero, { x: CARD_X + 300, y: CARD_Y - 380, scale: DOC_DETAIL * 0.42, rotation: 14, duration: 0.6, ease: 'power2.in' }, 0.3)
+          .call(() => {
+            // Put the hero back where the grid expects to find it before the
+            // list takes over — it is off-screen and rotated at this point.
+            gsap.set(hero, { x: CARD_X, y: CARD_Y, scale: DOC_DETAIL, rotation: 0, opacity: 1 });
+            gsap.set(heroDoc, { scale: 1 });
+            backToList({ instant: true });
+            // Overlapping the tail of the flight rather than queued behind
+            // it: the grid starts coming back while the invoice is still
+            // clearing the frame, so there is no empty beat between them.
+          }, null, 0.85);
+      }
+
+      function doDownload() {
+        const tl = gsap.timeline({ onComplete() { mode = 'detail'; } });
+        tl.to(hero, { y: CARD_Y + 34, duration: 0.18, ease: 'power2.out' }, 0.14)
+          .to(hero, { y: CARD_Y + 300, scale: DOC_DETAIL * 0.86, duration: 0.42, ease: 'power2.in' }, 0.32)
+          .to(hero, { opacity: 0, duration: 0.18 }, 0.56)
+          .set(hero, { y: CARD_Y - 30, scale: DOC_DETAIL }, 1.1)
+          .to(hero, { y: CARD_Y, opacity: 1, duration: 0.5, ease: 'power3.out' }, 1.11)
+          .to(heroDoc, { scale: 1, duration: 0.3 }, 1.11)
+          .call(() => openFan(false), null, 1.40);
+      }
+
+      function doDuplicate() {
+        // A second sheet peels off the first and settles back onto it, and
+        // the list really does gain an invoice.
+        const ghost = document.createElement('div');
+        ghost.className = 'stage-doc';
+        ghost.innerHTML = docHTML();
+        ghost.style.zIndex = 11;
+        frame.appendChild(ghost);
+        gsap.set(ghost, { x: CARD_X, y: CARD_Y, scale: DOC_DETAIL, transformOrigin: '0 0' });
+        gsap.set(ghost.querySelector('.doc'), { boxShadow: '0 16px 40px rgba(42,0,83,0.15)' });
+
+        const id = 'INV-' + String(nextNum++).padStart(3, '0');
+        const tl = gsap.timeline({
+          onComplete() {
+            ghost.remove();
+            invoices.splice((openIndex ?? 0) + 1, 0, { id, when: 'Apr, 2026' });
+            mode = 'detail';
+          },
+        });
+        tl.to(ghost, { x: CARD_X + 46, y: CARD_Y - 22, rotation: 5, duration: 0.34, ease: 'power3.out' }, 0.14)
+          .to(ghost, { x: CARD_X, y: CARD_Y, rotation: 0, duration: 0.5, ease: 'power3.inOut' }, 0.9)
+          .to(ghost.querySelector('.doc'), { boxShadow: '0 0px 0px rgba(42,0,83,0)', duration: 0.4 }, 0.95)
+          .to(heroDoc, { scale: 1, duration: 0.3 }, 0.14)
+          .call(() => openFan(false), null, 1.05);
+      }
+
+      function doDelete() {
+        const tl = gsap.timeline({
+          onComplete() {
+            invoices.splice(openIndex ?? 0, 1);
+            if (!invoices.length) invoices = SEED.map(v => ({ ...v }));
+            gsap.set(hero, { rotation: 0, opacity: 1, scale: DOC_DETAIL, x: CARD_X, y: CARD_Y });
+            gsap.set(heroDoc, { scale: 1 });
+            backToList({ instant: true });
+          },
+        });
+        // A red wash for the one action you cannot take back.
+        tl.to(heroDoc, { '--tintOpacity': 0.18, duration: 0.14, yoyo: true, repeat: 1, ease: 'power1.inOut' }, 0.14)
+          .to(hero, { scale: DOC_DETAIL * 1.02, duration: 0.12, ease: 'power2.out' }, 0.14)
+          .to(hero, { scale: DOC_DETAIL * 0.72, rotation: -9, y: CARD_Y + 520, opacity: 0, duration: 0.5, ease: 'power2.in' }, 0.28);
+      }
+
+      /* ==================================================================
+         Recording hooks. The offline director drives GSAP's own clock and
+         cannot reliably fake a pointer drag, so it calls in here instead
+         and gets the identical gesture.
+         ================================================================== */
+      window.__demoShare = {
+        open: (i = 0) => openDetail(i),
+        back: () => backToList(),
+        fan: () => { if (mode === 'detail') openFan(); },
+        aim: (i) => setAim(i),
+        // Press the paper, aim, commit — the same three beats a finger makes.
+        pick: (i, delay = 0.5) => {
+          if (mode !== 'detail') return;
+          openFan(true);
+          gsap.delayedCall(0.34, () => setAim(i));
+          gsap.delayedCall(0.34 + delay, () => commit(i));
+        },
+        state: () => ({ mode, openIndex, invoices: invoices.map(v => v.id) }),
+        // Why is the fan not showing? Paste window.__demoShare.diagnose() output.
+        diagnose: () => ({
+          chrome: (navigator.userAgent.match(/Chrome\/[\d.]+/) || [])[0] || navigator.userAgent,
+          cssTrig: CSS.supports('transform', 'translate(calc(cos(45deg) * 10px))'),
+          usingCssPlacement: TRIG,
+          open: fan.hasAttribute('data-open'),
+          step: getComputedStyle(fan).getPropertyValue('--step').trim(),
+          distances: opts.map((_, i) => +optDistance(i).toFixed(1)),
+          transforms: opts.map(el => getComputedStyle(el).transform),
+          opacities: opts.map(el => getComputedStyle(el).opacity),
+        }),
+      };
+
+      /* No entrance: the screen opens with the invoices already loaded, so the
+         grid and chrome are at rest from the first frame.
+
+         The recorder calls this after it takes over GSAP's clock, so the
+         beats land at known points on the recording's timeline. The shot is
+         the menu opening and nothing else: a short hold on the grid, one tap
+         grows the invoice and deals the fan out, the fan holds open, then the
+         invoice returns to the grid — same beats as the CLI storyboard. */
+      window.__recordSettle = () => {
+        const tl = gsap.timeline();
+        tl.call(() => window.__demoShare.open(0), null, 0.9);
+        tl.call(() => window.__demoShare.back(), null, 3.6);
+        return tl;
+      };
+      window.__recordHoldHint = 5;
+
+      /* Opened by hand, the same beats play on their own and loop, so the
+         page works as an animation for screen recording. The 5s cycle ends
+         on the grid at rest, so each repeat starts on the frame the last one
+         ended on. Skipped under the recorder, which drives __recordSettle
+         itself. */
+      if (!window.__capture) {
+        gsap.timeline({ repeat: -1, delay: 0.1 })
+          .call(() => window.__demoShare.open(0), null, 0.9)
+          .call(() => window.__demoShare.back(), null, 3.6)
+          .set({}, {}, 5);
+      }
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>

@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>College Swipe — Algorithm Sheet</title>
+    <meta name="description" content="Just the topbar, floating alone on an empty canvas. Tap the heart button and it morphs into a close icon while the algorithm sheet blooms open underneath — the bar lifts and the sheet sinks symmetrically out of the middle, the way 006's currency sheet reveals." />
+
+    <!-- GSAP via CDN so this file stays self-contained / portable. -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+
+      /* ---- The whole assembly, 006-style: a plain flex column with nothing
+           behind it. The stage harness centers this on the grid, so growing
+           .sheet-wrap's layout HEIGHT re-centers the whole group every frame —
+           the bar lifts and the sheet sinks symmetrically out of the middle,
+           for free, with no position math of our own. ---- */
+      .stack {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        font-family: "ABC Diatype Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #132619;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* ---- Topbar — 013's own bar, unchanged, just no longer pinned inside
+           a phone frame. ---- */
+      .topbar {
+        width: 361px;
+        display: flex; align-items: center; gap: 8px;
+      }
+      .icon-btn {
+        flex-shrink: 0; width: 48px; height: 48px;
+        display: flex; align-items: center; justify-content: center; padding: 8px;
+        background: #FFFFFF; border-radius: 90px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+        position: relative;
+      }
+      .icon-btn .ico { width: 24px; height: 24px; position: relative; overflow: clip; display: block; }
+      /* The right-hand button carries two icons and crossfades between them
+         when the sheet opens — plus a press pulse on tap, 006-tile style. */
+      .icon-btn.is-toggle { cursor: pointer; will-change: transform, background-color; }
+      .icon-btn.is-toggle .ico { position: absolute; }
+      .title-pill {
+        flex: 1 1 249px; min-width: 0; height: 48px;
+        display: flex; align-items: center; gap: 4px;
+        padding: 4px 12px 4px 8px;
+        background: #FFFFFF; border-radius: 90px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+      }
+      .title-pill .badge { flex-shrink: 0; width: 36px; height: 36px; }
+      .title-pill .t {
+        flex: 1 1 189px; min-width: 0;
+        font-size: 16px; font-weight: 700; line-height: 110%; color: #132619;
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+      }
+
+      /* ---- Sheet reveal — the 006 mechanic. The wrapper is never clipped —
+           it only animates its *height* (from 0) to reserve layout space,
+           which is what lifts the bar and re-centers the group. The sheet
+           itself reveals with a scale + blur bloom, so its corners stay whole
+           the entire time (nothing is ever clipped mid-animation). ---- */
+      .sheet-wrap { overflow: visible; height: 0; margin-top: 0; }
+      .sheet {
+        width: 361px;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+        padding: 16px; background: #FFFFFF; border-radius: 8px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+        transform-origin: top center; /* blooms downward from under the bar */
+        filter: blur(0px);
+        pointer-events: none; /* enabled only while open */
+        will-change: transform, filter, opacity;
+      }
+      .sheet-kicker { padding-inline: 8px; color: #F23D97; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; line-height: 140%; text-transform: uppercase; width: max-content; }
+      .sheet-lede { width: 311px; font-size: 24px; font-weight: 700; line-height: 110%; color: #132619; }
+      .sheet-top { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .sheet-mid { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+      .dash { align-self: stretch; flex-shrink: 0; height: 1px; border-top: 1px dashed #1326194D; }
+      .sheet-tags-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+      .sheet-tags-head .t { width: max-content; font-size: 16px; font-weight: 700; line-height: 110%; color: #132619; }
+      .sheet-tags-head .s { width: max-content; font-size: 12px; font-weight: 700; line-height: 120%; color: #132619A6; }
+      .sheet-row { display: flex; align-items: center; gap: 8px; }
+      .sheet-tag {
+        display: flex; align-items: center; justify-content: center;
+        padding: 8px 12px; border-radius: 60px;
+        outline: 1px solid #1326194D; outline-offset: -1px;
+        color: #132619; font-size: 14px; font-weight: 700; line-height: 120%; white-space: pre;
+      }
+      .sheet-ask { align-self: stretch; width: 329px; text-align: center; font-size: 14px; font-weight: 700; line-height: 120%; color: #132619; }
+      .sheet-cta { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 16px; }
+      .sheet-btn {
+        flex: 1 1 156.5px; min-width: 0; height: 40px;
+        display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px;
+        border-radius: 4px; outline: 1px solid #132619; outline-offset: -1px;
+        font-size: 14px; font-weight: 700; line-height: 120%;
+        cursor: pointer;
+      }
+      .sheet-btn.is-yes { background: #132619; color: #F9F7F2; }
+      .sheet-btn.is-no { color: #132619; }
+    </style>
+  </head>
+  <body>
+    <div class="stack" id="stack">
+      <div class="topbar">
+        <div class="icon-btn">
+          <div class="ico">
+            <svg viewBox="0 0 14 14" style="position:absolute; left:20.8333%; top:20.8333%; width:58.3333%; height:58.3333%; overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+              <path d="M14.000 7.000C14.000 7.000 0.000 7.000 0.000 7.000C0.000 7.000 7.000 14.000 7.000 14.000M0.000 7.000C0.000 7.000 7.000 0.000 7.000 0.000" vector-effect="non-scaling-stroke" fill="none" stroke="rgb(19 38 25 / 65%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="title-pill">
+          <svg class="badge" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18.000 0.000L21.960 3.221L27.000 2.412L28.819 7.181L33.588 9.000L32.779 14.040L36.000 18.000L32.779 21.960L33.588 27.000L28.819 28.819L27.000 33.588L21.960 32.779L18.000 36.000L14.040 32.779L9.000 33.588L7.181 28.819L2.412 27.000L3.221 21.960L0.000 18.000L3.221 14.040L2.412 9.000L7.181 7.181L9.000 2.412L14.040 3.221Z" fill="#F23D97" />
+            <g transform="matrix(1 0 0 1 9 9)">
+              <path transform="matrix(1 0 0 1 2.25 2.268)" d="M13.500 11.682C13.500 11.682 13.500 12.282 13.500 12.282C13.500 12.702 13.500 12.912 13.418 13.072C13.346 13.213 13.232 13.328 13.090 13.400C12.930 13.482 12.720 13.482 12.300 13.482C12.300 13.482 1.200 13.482 1.200 13.482C0.780 13.482 0.570 13.482 0.410 13.400C0.268 13.328 0.154 13.213 0.082 13.072C-0.000 12.912 -0.000 12.702 0.000 12.282C0.000 12.282 0.000 11.682 0.000 11.682C0.000 11.262 0.000 11.052 0.082 10.891C0.154 10.750 0.268 10.635 0.410 10.563C0.570 10.482 0.780 10.482 1.200 10.482C1.200 10.482 12.300 10.482 12.300 10.482C12.720 10.482 12.930 10.482 13.090 10.563C13.232 10.635 13.346 10.750 13.418 10.891C13.500 11.052 13.500 11.262 13.500 11.682ZM13.500 2.444C13.500 2.444 13.500 3.282 13.500 3.282C13.500 3.702 13.500 3.912 13.418 4.072C13.346 4.213 13.232 4.328 13.090 4.400C12.930 4.482 12.720 4.482 12.300 4.482C12.300 4.482 1.200 4.482 1.200 4.482C0.780 4.482 0.570 4.482 0.410 4.400C0.268 4.328 0.154 4.213 0.082 4.072C-0.000 3.912 -0.000 3.702 0.000 3.282C0.000 3.282 0.000 2.444 0.000 2.444C0.000 2.101 0.000 1.929 0.061 1.787C0.115 1.662 0.201 1.554 0.312 1.475C0.437 1.385 0.604 1.347 0.940 1.273C0.940 1.273 6.490 0.040 6.490 0.040C6.587 0.018 6.635 0.007 6.684 0.003C6.728 -0.001 6.772 -0.001 6.816 0.003C6.865 0.007 6.913 0.018 7.010 0.040C7.010 0.040 12.560 1.273 12.560 1.273C12.896 1.347 13.063 1.385 13.188 1.475C13.299 1.554 13.385 1.662 13.439 1.787C13.500 1.929 13.500 2.101 13.500 2.444ZM1.500 4.482C1.500 4.482 1.500 10.482 1.500 10.482M4.875 4.482C4.875 4.482 4.875 10.482 4.875 10.482M8.625 4.482C8.625 4.482 8.625 10.482 8.625 10.482M12.000 4.482C12.000 4.482 12.000 10.482 12.000 10.482" vector-effect="non-scaling-stroke" fill="none" stroke="#F2EFE5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </g>
+          </svg>
+          <div class="t">Colleges that fit you best</div>
+        </div>
+
+        <!-- The one thing that changes: heart <-> close, white <-> dark. -->
+        <div class="icon-btn is-toggle" id="algoBtn">
+          <div class="ico" id="icoHearts">
+            <svg viewBox="0 0 24 24" style="position:absolute; left:0; top:0; width:24px; height:24px; overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+              <path transform="matrix(1 0 0 1 3 8)" d="M0.000 0.000C0.000 0.000 10.000 0.000 10.000 0.000M8.000 8.000C8.000 8.000 18.000 8.000 18.000 8.000" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              <path transform="matrix(1 0 0 1 13 4)" d="M4.483 0.958C3.586 -0.090 2.090 -0.372 0.967 0.588C-0.157 1.548 -0.315 3.153 0.567 4.289C1.301 5.233 3.521 7.224 4.249 7.868C4.330 7.941 4.371 7.977 4.419 7.991C4.460 8.003 4.505 8.003 4.547 7.991C4.594 7.977 4.635 7.941 4.716 7.868C5.444 7.224 7.665 5.233 8.398 4.289C9.281 3.153 9.142 1.538 7.999 0.588C6.856 -0.362 5.380 -0.090 4.483 0.958Z" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              <path transform="matrix(1 0 0 1 2 12)" d="M4.483 0.958C3.586 -0.090 2.090 -0.372 0.967 0.588C-0.157 1.548 -0.315 3.153 0.567 4.289C1.301 5.233 3.521 7.224 4.249 7.868C4.330 7.941 4.371 7.977 4.419 7.991C4.460 8.003 4.505 8.003 4.547 7.991C4.594 7.977 4.635 7.941 4.716 7.868C5.444 7.224 7.665 5.233 8.398 4.289C9.281 3.153 9.142 1.538 7.999 0.588C6.856 -0.362 5.380 -0.090 4.483 0.958Z" vector-effect="non-scaling-stroke" fill="none" stroke="#132619" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div class="ico" id="icoClose" style="opacity:0">
+            <svg viewBox="0 0 10 10" style="position:absolute; left:29.1667%; top:29.1667%; width:41.6667%; height:41.6667%; overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+              <path d="M10.000 0.000C10.000 0.000 0.000 10.000 0.000 10.000M0.000 0.000C0.000 0.000 10.000 10.000 10.000 10.000" vector-effect="non-scaling-stroke" fill="none" stroke="#F9F7F2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sheet — collapsed to zero height until opened. -->
+      <div class="sheet-wrap" id="sheetWrap">
+        <div class="sheet" id="sheet">
+          <div class="sheet-top">
+            <div class="sheet-kicker">Your algorithm</div>
+            <div class="sheet-lede">You're drawn to affordable colleges with strong Engineering programs, around $20K-30K, mostly on the West coast.</div>
+          </div>
+          <div class="sheet-mid">
+            <div class="dash"></div>
+            <div class="sheet-tags-head">
+              <div class="t">Your tags</div>
+              <div class="s">What we've noticed about you</div>
+            </div>
+            <div class="sheet-row"><div class="sheet-tag">California</div><div class="sheet-tag">West Coast</div><div class="sheet-tag">Urban campus</div></div>
+            <div class="sheet-row"><div class="sheet-tag">Engineering</div><div class="sheet-tag">Under $30K</div></div>
+            <div class="sheet-row"><div class="sheet-tag">Public school</div><div class="sheet-tag">Hand-on learning</div></div>
+            <div class="sheet-row"><div class="sheet-tag">Leadership</div><div class="sheet-tag">Football</div><div class="sheet-tag">Debate</div></div>
+            <div class="dash"></div>
+          </div>
+          <div class="sheet-ask">Does this feel like you?</div>
+          <div class="sheet-cta">
+            <div class="sheet-btn is-yes">👍 Yes</div>
+            <div class="sheet-btn is-no">👎 Not quite</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const algoBtn = document.getElementById('algoBtn');
+      const icoHearts = document.getElementById('icoHearts');
+      const icoClose = document.getElementById('icoClose');
+      const sheetWrap = document.getElementById('sheetWrap');
+      const sheet = document.getElementById('sheet');
+
+      /* Tempo — same convention as the rest of 013's family, so this re-times
+         from one number if the pacing ever needs to change. */
+      const TEMPO = 0.8;
+      const d = (sec) => +(sec * TEMPO).toFixed(3);
+
+      /* Measure the sheet's natural height once (content is fixed), then
+         collapse it — the 006 technique. Doing this before any GSAP touches
+         the wrap means FULL_H is the real, unclipped content height. */
+      sheetWrap.style.height = 'auto';
+      const FULL_H = sheetWrap.offsetHeight;
+      sheetWrap.style.height = '0px';
+      gsap.set(sheet, { scale: 0, opacity: 0, filter: 'blur(22px)' });
+
+      const GAP = 20; // gap opened between the bar and the sheet, from 0
+      let sheetOpen = false;
+      let busy = false;
+      let anim; // the currently running open/close timeline
+      let previewTl; // the repeat:-1 idle-browsing loop, tracked so a recording can kill it
+      let autoplayCall; // the delayedCall that starts it, in case it hasn't fired yet
+
+      /* Open and close are separate timelines, not one reversed — a reversed
+         expo.out open would play backward (slow lead-in, hard snap), which
+         is exactly wrong for a close. */
+      function animateOpen() {
+        busy = true;
+        sheetOpen = true;
+        sheet.style.pointerEvents = 'auto';
+        if (anim) anim.kill();
+        anim = gsap.timeline({ onComplete: () => { busy = false; } });
+        // Invisible spacer lifts the bar + sinks the sheet from center; a long
+        // soft decel instead of expo's harder knee, so it settles like a spring.
+        anim.to(sheetWrap, { height: FULL_H, marginTop: GAP, duration: d(1.2), ease: 'power4.out' }, 0)
+          .to(algoBtn, { backgroundColor: '#132619', duration: d(0.34), ease: 'power2.out' }, 0)
+          .to(icoHearts, { opacity: 0, duration: d(0.2), ease: 'power2.in' }, 0)
+          .to(icoClose, { opacity: 1, duration: d(0.26), ease: 'power2.out' }, d(0.14))
+          // Sheet blooms up out of a heavy blur — corners stay whole (no clipping).
+          // A tiny back.out overshoot reads as a spring settling, not a snap.
+          .fromTo(sheet,
+            { scale: 0, filter: 'blur(22px)', opacity: 0 },
+            { scale: 1, filter: 'blur(0px)', opacity: 1, duration: d(1.2), ease: 'back.out(1.1)' }, d(0.05));
+      }
+
+      function animateClose() {
+        busy = true;
+        sheetOpen = false;
+        sheet.style.pointerEvents = 'none';
+        if (anim) anim.kill();
+        // Closes slowly and eases shut symmetrically with the open — no abrupt
+        // lead-in, no snap. The content fade starts a beat before the height
+        // collapse so the sheet doesn't vanish all at once.
+        anim = gsap.timeline({ onComplete: () => { busy = false; } });
+        anim.to(sheet, { scale: 0, filter: 'blur(22px)', opacity: 0, duration: d(0.9), ease: 'power3.inOut' }, 0)
+          .to(sheetWrap, { height: 0, marginTop: 0, duration: d(1.0), ease: 'power3.inOut' }, d(0.1))
+          .to(algoBtn, { backgroundColor: '#FFFFFF', duration: d(0.34), ease: 'power2.out' }, 0)
+          .to(icoClose, { opacity: 0, duration: d(0.2), ease: 'power2.in' }, 0)
+          .to(icoHearts, { opacity: 1, duration: d(0.26), ease: 'power2.out' }, d(0.12));
+      }
+
+      function toggle() {
+        if (busy) return;
+        // Press feedback on the button itself, same beat as 006's tile pulse.
+        gsap.fromTo(algoBtn, { scale: 1 }, { scale: 0.94, duration: d(0.12), yoyo: true, repeat: 1, ease: 'power2.out' });
+        sheetOpen ? animateClose() : animateOpen();
+      }
+      algoBtn.addEventListener('click', toggle);
+
+      function reset() {
+        if (anim) anim.kill();
+        /* The recorder's own capture.js isn't injected until ~800ms after
+           this page's 'load' event (see record/lib/render.mjs) — well after
+           the `if (!window.__capture)` check below has already run and
+           started the preview loop for real. That leftover repeat:-1
+           timeline survives the recorder's later GSAP-clock takeover and
+           keeps firing its OWN animateOpen()/animateClose() calls on its own
+           schedule, colliding with the storyboard's one-shot __recordSettle
+           call — a hard reset-to-blurred-then-rebloom mid-recording. Killing
+           it here means every real recording (which always calls reset()
+           via __recordSettle first) starts from a clean slate. */
+        if (previewTl) { previewTl.kill(); previewTl = null; }
+        if (autoplayCall) { autoplayCall.kill(); autoplayCall = null; }
+        sheetOpen = false;
+        busy = false;
+        gsap.set(sheetWrap, { height: 0, marginTop: 0 });
+        gsap.set(sheet, { scale: 0, opacity: 0, filter: 'blur(22px)', pointerEvents: 'none' });
+        gsap.set(algoBtn, { backgroundColor: '#FFFFFF' });
+        gsap.set(icoHearts, { opacity: 1 });
+        gsap.set(icoClose, { opacity: 0 });
+      }
+
+      window.__demoAlgorithmSheet = { reset, open: animateOpen, close: animateClose, play };
+
+      /* Idle -> pops open -> holds so it can actually be read -> closes ->
+         idle again -> repeats. Nothing behind it ever does anything else. */
+      function play() {
+        reset();
+        previewTl = gsap.timeline({ repeat: -1 })
+          .to({}, { duration: d(1.2) })
+          .call(animateOpen)
+          .to({}, { duration: d(3.8) }) // long enough to actually read the sheet
+          .call(animateClose)
+          // The close animation itself takes ~d(1.1) to finish (see
+          // animateClose above) — this hold has to clear that AND leave a
+          // genuine ~d(1.2)-d(1.5) of idle closed time before the loop repeats,
+          // or the restart reads as a snap into the next open.
+          .to({}, { duration: d(2.5) });
+        return previewTl;
+      }
+
+      /* Recording hook. A bare open-and-hold left the exported clip stuck on
+         its final frame — fine for a screenshot, but a jump-cut the instant
+         a looping <video> restarted. This runs one full open -> close cycle
+         instead, landing back on the same closed state reset() starts from,
+         so a looped export reads as a continuous open - close - open beat. */
+      window.__recordSettle = function () {
+        reset();
+        gsap.timeline()
+          .to({}, { duration: d(0.5) })  // hold closed before the reveal
+          .call(animateOpen)
+          .to({}, { duration: d(3.0) })  // hold open long enough to read
+          .call(animateClose);
+      };
+      // Covers the hold above plus animateClose's own ~d(1.1) settle, so Save
+      // Recording never truncates the close before it finishes playing out.
+      window.__recordHoldHint = d(0.5) + d(3.0) + d(1.1);
+
+      reset();
+      window.addEventListener('load', () => {
+        gsap.from('.stack', { y: 24, opacity: 0, duration: 0.8, ease: 'power3.out' });
+        if (!window.__capture) autoplayCall = gsap.delayedCall(0.6, play);
+      });
+    </script>
+
+    <!-- Shared stage harness: centers this on an adjustable background + control panel -->
+    <script src="_stage.js"></script>
+  </body>
+</html>
