@@ -127,7 +127,7 @@ void main(){
       cur.y += (target.y - cur.y) * 0.07;
       press += (pressTarget - press) * 0.08;
 
-      const sy = virtual;
+      const sy = virtual + scrollY;
       const delta = (sy - scrollSmooth) / innerHeight;
       scrollSmooth += (sy - scrollSmooth) * 0.08;
       vel += (Math.min(Math.abs(delta) * 6, 1) - vel) * 0.1;
@@ -138,11 +138,13 @@ void main(){
       gl!.uniform1f(U('vel'), vel);
       gl!.uniform1f(U('press'), press);
       gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+      c.classList.add('ready');
       if (!still) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
     if (still) {
       addEventListener('wheel', () => requestAnimationFrame(frame), { passive: true });
+      addEventListener('scroll', () => requestAnimationFrame(frame), { passive: true });
       addEventListener('pointermove', () => requestAnimationFrame(frame), { passive: true });
     }
     document.addEventListener('visibilitychange', () => {

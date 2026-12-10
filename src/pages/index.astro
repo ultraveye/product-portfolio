@@ -1,26 +1,190 @@
 ---
-import Base from '../layouts/Base.astro';
-import FolderIcon from '../components/FolderIcon.astro';
+import Plain from '../layouts/Plain.astro';
+import { site } from '../data/site';
+import { projects } from '../data/projects';
 
-// Default desktop layout: a column down the right edge, like macOS.
-const labels = ['me 🌊', 'maqsad 📚', 'bits n bobs 🫧', 'parwaaz 🐥'];
+// Logos in the scrolling strip (files in /public/logos). h = relative optical height.
+const logos = [
+  { src: 'escaven', name: 'Escaven', h: 0.8 },
+  { src: 'june', name: 'June', h: 1.05 },
+  { src: 'maqsad', name: 'Maqsad', h: 1.05 },
+  { src: 'paktrips', name: 'PakTrips', h: 1.1 },
+  { src: 'parwaaz', name: 'Parwaaz', h: 0.8 },
+  { src: 'space', name: 'Space', h: 0.9 },
+];
+const handle = '@' + site.name.toLowerCase();
 ---
-<Base>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <linearGradient id="fBack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58b2f2" /><stop offset="1" stop-color="#2f8de0" /></linearGradient>
-      <linearGradient id="fFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad8fd" /><stop offset="1" stop-color="#4aa9ee" /></linearGradient>
-    </defs>
-  </svg>
+<Plain>
+  <div class="stack">
+    <nav class="card nav" style="--i:0" aria-label="Sections">
+      <a href="#info" aria-label="Home" class="mark-link">
+        <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" /></svg>
+      </a>
+      <div class="pills">
+        {[{ label: 'Info', id: 'info' }, { label: 'Work', id: 'work' }, { label: 'Contact', id: 'contact' }, { label: "I'm feelin lucky", id: 'lucky' }].map(({ label, id }) => (
+          <button class="pill" type="button" data-target={id === 'lucky' ? undefined : id} data-lucky={id === 'lucky' ? '' : undefined} aria-haspopup={id === 'lucky' ? 'dialog' : undefined} aria-current={id === 'info' ? 'true' : undefined}>
+            {label}
+            <svg class="ic" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <circle cx="13" cy="13" r="11.2" /><path d="M7.5 13h11" stroke-linecap="round" /><path class="v" d="M13 7.5v11" stroke-linecap="round" />
+            </svg>
+          </button>
+        ))}
+      </div>
+    </nav>
 
-  <main class="desktop" id="desktop">
-    {labels.map((label, i) => <FolderIcon label={label} y={i} />)}
-    {/* Window content for each folder. Edit the markup inside each template. */}
-    {labels.map((label) => (
-      <template data-for={label}>
-        <h2>{label}</h2>
-        <p>Nothing in here yet.</p>
-      </template>
-    ))}
-  </main>
-</Base>
+    <section class="collapse" id="info" data-section="info"><div class="inner" style="padding:0"><div class="stackin" style="display:flex;flex-direction:column;gap:var(--gap)">
+      <div class="card info" style="--i:1">
+        <div class="info-top">
+          <img class="portrait" src="/dock/me.png" alt={`Portrait of ${site.name}`} />
+          <div class="meta"><span><b>PK</b></span><span class="clock" id="clock" aria-label="Local time">--:--:--</span></div>
+        </div>
+        <p class="bio">A {site.role.toLowerCase()} based in Pakistan, crafting calm, considered products for clients across fintech, education and consumer apps. I help teams turn complex problems into products that feel simple.</p>
+      </div>
+      <div class="card logos" style="--i:2" role="region" aria-label="Brands I've worked with">
+        <div class="fade">
+          <div class="logos-track">
+            {[...logos, ...logos].map((l, i) => <img src={`/logos/${l.src}.png`} alt={i < logos.length ? l.name : ''} aria-hidden={i < logos.length ? undefined : 'true'} style={`--h:${l.h}`} draggable="false" />)}
+          </div>
+        </div>
+      </div>
+    </div></div></section>
+
+    <section class="collapse" id="work" data-section="work"><div class="inner" style="padding:0">
+      <div class="card work" style="--i:3">
+        {projects.map((p) => (
+          <a class="proj" href={`/work/${p.slug}`}>
+            <div class="cover" style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}><i></i><b>{p.title}</b></div>
+            <div class="txt"><h3>{p.title}</h3><p>{p.overview}</p></div>
+          </a>
+        ))}
+      </div>
+    </div></section>
+
+    <section class="collapse" id="contact" data-section="contact"><div class="inner" style="padding:0">
+      <div class="card contact" style="--i:4">
+        <a href="#">{handle}</a>
+        <a href={`mailto:${site.email}`}>{site.email}</a>
+      </div>
+    </div></section>
+
+    <dialog class="lucky-dlg" id="lucky-dlg" aria-labelledby="lucky-title">
+      <div class="lucky-card">
+        <div class="lk-top">
+          <p class="lk-eyebrow" id="lucky-title">Your fortune</p>
+          <button class="lk-x" type="button" aria-label="Close" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div class="lk-body" aria-live="polite">
+          <p class="lk-text" id="lk-text"></p>
+          <img class="lk-gif" id="lk-gif" alt="" hidden />
+        </div>
+        <button class="lk-roll pill" type="button" id="lk-roll">
+          Try again
+          <svg class="die" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="24" height="24" rx="7" fill="#fff"/><circle cx="10" cy="10" r="2" fill="#ff59e0"/><circle cx="18" cy="10" r="2" fill="#ff59e0"/><circle cx="10" cy="18" r="2" fill="#ff59e0"/><circle cx="18" cy="18" r="2" fill="#ff59e0"/></svg>
+        </button>
+      </div>
+    </dialog>
+  </div>
+
+  <script>
+    // Pills are scroll-links; the pill for the section in view turns pink
+    const pills = [...document.querySelectorAll<HTMLButtonElement>('.pill[data-target]')];
+    const sections = pills.map((p) => document.getElementById(p.dataset.target!)!);
+    const setActive = (i: number) => pills.forEach((p, j) => (j === i ? p.setAttribute('aria-current', 'true') : p.removeAttribute('aria-current')));
+    // A clicked pill stays highlighted until the visitor scrolls by hand (short pages can't scroll every section to the top)
+    let locked: number | null = null;
+    const unlock = () => { locked = null; };
+    addEventListener('wheel', unlock, { passive: true });
+    addEventListener('touchmove', unlock, { passive: true });
+    addEventListener('keydown', unlock);
+    pills.forEach((p, i) => p.addEventListener('click', () => {
+      locked = i;
+      setActive(i);
+      sections[i].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }));
+    const spy = () => {
+      if (locked !== null) return;
+      const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      let idx = 0;
+      sections.forEach((el, i) => { if (el.getBoundingClientRect().top <= innerHeight * 0.45) idx = i; });
+      setActive(atBottom ? sections.length - 1 : idx);
+    };
+    addEventListener('scroll', spy, { passive: true }); spy();
+
+    // I'm feelin lucky: opens a card with a random fortune; the dice rolls another
+    // GIFs: add gif: '/gifs/yours.gif' (file in /public/gifs) or a full https URL to any entry. Leave text '' for a GIF-only card.
+    const fortunes: { text: string; gif?: string; alt?: string }[] = [
+      { text: 'A tiny change you make today will feel enormous in a month.' },
+      { text: 'The next door you open will be the right one.' },
+      { text: 'Start before you feel ready. The good version is hiding inside the messy one.' },
+      { text: 'Someone will say "this is exactly what I meant" about your next idea.' },
+      { text: 'Read the hard message twice. The second time, it is kinder.' },
+      { text: 'Your 11 pm idea is better than it looks at 9 am. Keep it.' },
+      { text: 'The problem is rarely the problem. Look underneath it.' },
+      { text: 'Drink some water. The rest can wait five minutes.' },
+      { text: 'Small kindnesses are a love language. Do one today.' },
+      { text: 'Roll again. Luck loves a second try.' },
+      { text: 'Quiet is not empty. It is where ideas breathe.' },
+      { text: 'Something good is on its way. It will arrive looking slightly confusing.' },
+      { text: 'Pull the thread. The weird detail is the story.' },
+      { text: 'Done is lovely. Rested is lovelier. Do both.' },
+      { text: 'You are allowed to start again, as many times as it takes.' },
+      { text: 'Be as kind to yourself as you are to the people you love.' },
+      { text: 'Courage is often just showing up with shaky hands.' },
+      { text: 'One rough chapter does not get to decide how the story ends.' },
+      { text: 'The people who stay when it is hard are the ones to keep.' },
+      { text: 'Slow progress is still a way of moving forward.' },
+      { text: 'Something you worried about will quietly work itself out.' },
+      { text: 'You are doing better than you think you are.' },
+      { text: 'Let go of the version of the plan that no longer fits.' },
+      { text: 'Gratitude turns an ordinary day into a good one.' },
+      { text: 'Your voice is needed in the room. Say the thing.' },
+      { text: 'What is meant for you will not need chasing.' },
+      { text: 'Try again.' },
+      { text: 'Come back later.' },
+      { text: 'Not today. Ask me tomorrow.' },
+      { text: 'The universe is busy. Try again in a minute.' },
+      { text: 'Too soon to tell. Come back later.' },
+      { text: '', gif: '/gifs/smile.gif', alt: 'A man smiling while brushing his teeth' },
+      { text: '', gif: '/gifs/zoomies.gif', alt: 'A blurry cat sprinting past the camera' },
+      { text: '', gif: '/gifs/dance.gif', alt: 'Two cartoon kids dancing' },
+      { text: '', gif: '/gifs/good-news.gif', alt: 'A man in a festive sweater bursting through a door' },
+      { text: '', gif: '/gifs/why-did-we.gif', alt: 'A man in a paper hat reacting to something spicy' },
+      { text: '', gif: '/gifs/not-today.gif', alt: 'A sad green puppet hugging its knees' },
+      { text: '', gif: '/gifs/good-liar.gif', alt: 'A man laughing, captioned "You\'re a good liar"' },
+      { text: '', gif: '/gifs/hello.gif', alt: 'A cartoon kid waving hello' },
+      { text: '', gif: '/gifs/coffee.gif', alt: 'A tired monkey in a tie with a coffee' },
+      { text: '', gif: '/gifs/ooh.gif', alt: 'The Grinch saying "Ooh!"' },
+    ];
+    const dlg = document.getElementById('lucky-dlg') as HTMLDialogElement;
+    const lkText = document.getElementById('lk-text')!;
+    const lkGif = document.getElementById('lk-gif') as HTMLImageElement, lkRoll = document.getElementById('lk-roll')!;
+    const lkBody = dlg.querySelector('.lk-body')!;
+    let lastIdx = -1, rolling = false;
+    const draw = () => {                       // truly random each time; only avoids showing the same one twice in a row
+      let i: number;
+      do { i = Math.floor(Math.random() * fortunes.length); } while (i === lastIdx && fortunes.length > 1);
+      return (lastIdx = i);
+    };
+    const show = () => {
+      const f = fortunes[draw()];
+      lkText.textContent = f.text; lkText.hidden = !f.text;
+      lkGif.hidden = !f.gif; if (f.gif) { lkGif.src = f.gif; lkGif.alt = f.alt ?? ''; }
+    };
+    const roll = () => {
+      if (rolling) return; rolling = true;
+      const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      lkRoll.classList.remove('rolling'); void (lkRoll as HTMLElement).offsetWidth;
+      if (!quick) lkRoll.classList.add('rolling');
+      lkBody.classList.add('out');
+      setTimeout(() => { show(); lkBody.classList.remove('out'); rolling = false; }, quick ? 0 : 420);
+    };
+    document.querySelector('[data-lucky]')!.addEventListener('click', () => { show(); dlg.showModal(); });
+    lkRoll.addEventListener('click', roll);
+    dlg.addEventListener('click', (e) => { if (e.target === dlg || (e.target as HTMLElement).closest('[data-close]')) dlg.close(); });
+    // Live clock
+    const clock = document.getElementById('clock');
+    const fmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Karachi' });
+    const tick = () => { if (clock) clock.textContent = fmt.format(new Date()); };
+    tick(); setInterval(tick, 1000);
+  </script>
+</Plain>

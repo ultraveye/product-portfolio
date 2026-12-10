@@ -1,0 +1,22 @@
+---
+import '../styles/cards.css';
+import GradientBg from '../components/GradientBg.astro';
+import { site } from '../data/site';
+interface Props { title?: string }
+const { title } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={site.tagline} />
+    <meta name="theme-color" content="#dbe9f7" />
+    <link rel="icon" href="/dock/me.png" />
+    <title>{title ?? `${site.name} — ${site.role}`}</title>
+  </head>
+  <body>
+    <GradientBg />
+    <slot />
+  </body>
+</html>

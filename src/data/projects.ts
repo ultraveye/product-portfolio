@@ -5,9 +5,15 @@ export interface Project {
   summary: string;
   year: string;
   role: string;
+  industry: string;
+  website: string;
+  /** Big sentence beside the details; the last word is shown greyed. */
+  statement: string;
   tags: string[];
   /** Two colors used for the generated cover art until you add real images. */
   colors: [string, string];
+  /** Optional: real screens for the carousel, e.g. ['/work/northwind/1.png']. Placeholders are drawn when empty. */
+  images?: string[];
   overview: string;
   problem: string;
   process: string[];
@@ -22,6 +28,9 @@ export const projects: Project[] = [
     summary: 'Rethinking everyday money management for first-time savers.',
     year: '2025',
     role: 'Lead Product Designer',
+    industry: 'Finance',
+    website: 'northwind.example',
+    statement: 'Northwind is the easiest way for first-time savers to build a habit — a banking app made to feel like progress, not paperwork.',
     tags: ['Fintech', 'Mobile', 'Design system'],
     colors: ['#e9d8c4', '#c9a27a'],
     overview: 'Northwind is a mobile banking app for people opening their first savings account. I led design from discovery through launch.',
@@ -44,6 +53,9 @@ export const projects: Project[] = [
     summary: 'A learning platform that adapts to how each student studies.',
     year: '2024',
     role: 'Product Designer',
+    industry: 'Education',
+    website: 'lumen.example',
+    statement: 'Lumen helps students plan their study time and see what is working — a calm planner built as an app.',
     tags: ['Education', 'Web app', 'Research'],
     colors: ['#d5dfd2', '#8fa68a'],
     overview: 'Lumen helps students plan and track study sessions. I owned the planner and the weekly review experience.',
@@ -66,6 +78,9 @@ export const projects: Project[] = [
     summary: 'Group trip planning without the chaos of a hundred chat threads.',
     year: '2023',
     role: 'Product Designer',
+    industry: 'Travel',
+    website: 'atlas.example',
+    statement: 'Atlas is where friends plan trips together — one shared itinerary, built as an app.',
     tags: ['Consumer', 'iOS', 'Collaboration'],
     colors: ['#d9d9e8', '#8b8fb5'],
     overview: 'Atlas is a shared itinerary app for friends planning trips together. I designed the core collaboration model.',
