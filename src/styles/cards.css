@@ -89,7 +89,7 @@ html { scroll-behavior: smooth; }
 .proj:hover .cover i { transform: translate(14%, -10%) scale(1.15); }
 .proj .txt { display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0; min-width: 0; }
 .proj h3 { margin: 0; font-size: 18px; font-weight: 500; }
-.proj p { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.3; }
+.proj p { margin: 0; color: var(--muted); font-size: 17px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Contact */
 .contact { min-height: 154px; display: flex; flex-direction: column; justify-content: flex-end; gap: 0; padding: 22px 24px; color: var(--muted); font-size: 19px; }
@@ -124,7 +124,7 @@ html { scroll-behavior: smooth; }
   .proj { padding: 24px; gap: 32px; border-radius: 32px; }
   .cover { width: 230px; height: 230px; border-radius: 26px; } .cover b { font-size: 28px; left: 18px; bottom: 14px; }
   .proj h3 { font-size: 26px; font-weight: 500; }
-  .proj p { font-size: 21px; max-width: 34em; }
+  .proj p { font-size: 21px; max-width: 34em; -webkit-line-clamp: 5; }
   .contact { min-height: 190px; padding: 30px 34px; font-size: 22px; }
 }
 

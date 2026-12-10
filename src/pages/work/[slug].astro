@@ -39,14 +39,14 @@ const slides = p.images?.length
     </nav>
 
     <header class="card ph-head" style="--i:0">
-      <p class="eyebrow">{p.year} · {p.role}</p>
+      <p class="eyebrow">{p.year} · {p.eyebrowRole ?? p.role}</p>
       <h1>{p.title}</h1>
       <p class="lede" set:html={overviewHtml} />
       <dl class="facts">
         <div><dt>Role</dt><dd>{p.role}</dd></div>
         <div><dt>Type</dt><dd>{categories[p.category]}</dd></div>
         {p.industry && <div><dt>Industry</dt><dd>{p.industry}</dd></div>}
-        {p.website && <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.websiteLabel ?? p.website}</a></dd></div>}
+        {p.website && <div><dt>{p.linkTitle ?? 'Website'}</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.websiteLabel ?? p.website}</a></dd></div>}
       </dl>
       <ul class="tags"><li class="cat-tag" data-cat={p.category}>{categories[p.category]}</li>{p.badge && <li class="cat-tag badge">{p.badge}</li>}{p.tags.map((t) => <li>{t}</li>)}</ul>
     </header>
