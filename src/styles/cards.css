@@ -280,6 +280,9 @@ button.pill.lk-roll { align-self: flex-start; border: 0; font: inherit; font-siz
   .ph-info dd { font-size: 16px; }
 
   .slide { height: min(420px, 58vh); border-radius: 24px; padding: 18px; }
+  /* Screens keep the sideways carousel on a phone: one shared height, widths follow each image */
+  .slide.shot { height: 250px; width: auto; padding: 12px; }
+  .slide.shot img { height: 100%; width: auto; max-width: none; }
   blockquote { font-size: 64px; }
 
   /* fortune card */
