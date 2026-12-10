@@ -205,7 +205,7 @@ export const projects: Project[] = [
     ],
     cover: '/covers/june.jpg',
     colors: ['#d5e6ef', '#8bb2c9'],
-    overview: 'June is a café in Karachi with a love for pop culture and a visual style all its own. I joined early on to carry that style forward, across social media, print and the café’s monthly artist features.',
+    overview: 'June is a café in Karachi with a love for pop culture and a visual style all its own. I joined early on to carry that style forward, across social media, print and the café’s monthly artist features, pop-ups and collabs.',
     problem: 'June already had a distinct look. It needed someone to keep it consistent as the café grew, and to give it more to say. The goal was a feed and printed pieces that felt like a hip café plugged into pop culture, not a generic coffee brand.',
     process: [
       'A mascot with a personality. I designed June’s mascot, a sassy duck who shows up in comics across the feed. The duck gave the brand a recurring character and a voice people could recognise without seeing the logo.',

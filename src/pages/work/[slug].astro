@@ -111,18 +111,18 @@ const slides = p.images?.length
   addEventListener('pointermove', (e) => { if (down) track.scrollLeft = sl - (e.clientX - sx); });
   addEventListener('pointerup', () => { down = false; track.classList.remove('drag'); });
 
-  // Gentle auto-scroll: drifts right, pauses while you hover / touch / use the controls, then eases back to the start
+  // Gentle auto-scroll: drifts right, keeps rolling when you hover; holds briefly while you drag, touch or use the keyboard, then eases back to the start
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SPEED = 65; // px per second
   let pos = 0, last = 0, hold = 0, visible = false, rewinding = false;
   const holdFor = (ms: number) => { hold = performance.now() + ms; };
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.35 }).observe(root);
-  track.addEventListener('pointerenter', () => holdFor(1e9));
-  track.addEventListener('pointerleave', () => holdFor(1200));
+  // Hovering no longer stops it. Only an actual drag, a touch or keyboard use holds it briefly.
+  track.addEventListener('pointerdown', () => holdFor(1e9));
+  addEventListener('pointerup', () => holdFor(2500));
   track.addEventListener('touchstart', () => holdFor(1e9), { passive: true });
   track.addEventListener('touchend', () => holdFor(3000), { passive: true });
-  track.addEventListener('focusin', () => holdFor(1e9));
-  track.addEventListener('focusout', () => holdFor(1200));
+  track.addEventListener('keydown', () => holdFor(4000));
 
   const tick = (t: number) => {
     const dt = Math.min(64, t - (last || t)); last = t;
