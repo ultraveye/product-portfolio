@@ -76,6 +76,12 @@ const slides = p.images?.length
       </div>
     </section>
   </div>
+  <dialog class="lb" id="lb" aria-label="Gallery viewer">
+    <button class="lb-x" type="button" aria-label="Close" data-lb-close>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+    <div class="lb-stage"></div>
+  </dialog>
 </Plain>
 
 <script>
@@ -145,4 +151,33 @@ const slides = p.images?.length
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+
+  // Tap or click any slide to open it larger; the gallery keeps still while it is open
+  const lb = document.getElementById('lb') as HTMLDialogElement;
+  const stage = lb.querySelector('.lb-stage')!;
+  let cur = 0, moved = 0, dx0 = 0;
+  const media = slides.filter((sl) => sl.querySelector('img, video'));
+  const showAt = (n: number) => {
+    cur = (n + media.length) % media.length;
+    const src = media[cur].querySelector('img, video') as HTMLImageElement | HTMLVideoElement;
+    stage.innerHTML = '';
+    const card = document.createElement('div'); card.className = 'lb-card'; stage.appendChild(card);
+    if (src instanceof HTMLVideoElement) {
+      const v = document.createElement('video'); v.src = src.currentSrc || src.src; v.controls = true; v.loop = true; v.muted = true; v.playsInline = true; v.autoplay = true; card.appendChild(v);
+    } else { const im = document.createElement('img'); im.src = (src as HTMLImageElement).src; im.alt = ''; card.appendChild(im); }
+  };
+  track.addEventListener('pointerdown', (e) => { dx0 = e.clientX; moved = 0; });
+  addEventListener('pointermove', (e) => { if (down) moved = Math.max(moved, Math.abs(e.clientX - dx0)); });
+  track.addEventListener('click', (e) => {
+    if (moved > 6) return;                                  // it was a drag, not a tap
+    const sl = (e.target as Element).closest('.slide') as HTMLElement | null;
+    const n = sl ? media.indexOf(sl) : -1;
+    if (n < 0) return;
+    showAt(n); holdFor(1e9); lb.showModal();
+  });
+  lb.addEventListener('close', () => { stage.innerHTML = ''; holdFor(2500); });
+  lb.addEventListener('click', (e) => {
+    const t = e.target as Element;
+    if (t.closest('[data-lb-close]') || t === lb || t === stage) lb.close();
+  });
 </script>
