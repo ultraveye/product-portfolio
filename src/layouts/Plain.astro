@@ -18,5 +18,27 @@ const { title } = Astro.props;
   <body>
     <GradientBg />
     <slot />
+    <script>
+      // Phone menu: the ⌘ circle opens a blurred, stacked list of the nav buttons
+      const nav = document.querySelector('.nav');
+      const mark = nav?.querySelector('.mark-link');
+      const phone = matchMedia('(max-width: 520px)');
+      const close = () => { document.body.classList.remove('menu-open'); mark?.setAttribute('aria-expanded', 'false'); };
+      if (nav && mark) {
+        mark.setAttribute('aria-expanded', 'false');
+        mark.addEventListener('click', (e) => {
+          if (!phone.matches) return;
+          e.preventDefault();
+          const open = document.body.classList.toggle('menu-open');
+          mark.setAttribute('aria-expanded', String(open));
+        });
+        nav.querySelector('.pills')?.addEventListener('click', (e) => {
+          if (e.target === e.currentTarget || (e.target as Element).closest('.pill')) close();
+        });
+        addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+        phone.addEventListener('change', close);
+        addEventListener('pageshow', close);
+      }
+    </script>
   </body>
 </html>

@@ -294,3 +294,37 @@ button.pill.lk-roll { align-self: flex-start; border: 0; font: inherit; font-siz
   button.pill.lk-roll { height: 46px; font-size: 17px; padding: 0 10px 0 18px; }
   .lk-gif { max-height: 220px; }
 }
+
+/* ---------- Phone menu: ⌘ circle opens a blurred, stacked list (iMessage-style) ---------- */
+.pill.mob-home { display: none; }
+@media (max-width: 520px) {
+  .stack { padding-top: 76px; }
+  .card.nav { position: fixed; top: 12px; left: 14px; width: 48px; height: 48px; padding: 0; border-radius: 50%; animation: none; z-index: 30; display: grid; place-items: center; }
+  .nav .mark-link { width: 48px; height: 48px; position: relative; z-index: 2; border-radius: 50%; background: #fff; box-shadow: 0 8px 24px -8px rgba(0,0,0,0.3); }
+  .nav .mark { width: 24px; height: 24px; transition: transform 0.5s var(--ease); }
+  body.menu-open .nav .mark { transform: rotate(90deg) scale(0.92); }
+
+  .nav .pills {
+    position: fixed; inset: 0; z-index: 1; margin: 0; padding: 76px 14px 24px; overflow: auto;
+    flex-direction: column; align-items: flex-start; gap: 10px;
+    background: rgba(255, 255, 255, 0.28); -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
+    opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+  }
+  body.menu-open .nav .pills { opacity: 1; visibility: visible; transition: opacity 0.3s ease; }
+  body.menu-open { overflow: hidden; }
+
+  .nav .pills .pill {
+    height: 52px; font-size: 20px; padding: 0 12px 0 22px; gap: 12px; background: #fff; box-shadow: 0 10px 30px -12px rgba(0,0,0,0.25);
+    transform-origin: 0 0; opacity: 0; transform: translateY(-14px) scale(0.6);
+    transition: transform 0.5s var(--ease), opacity 0.3s ease, background 0.3s, color 0.3s;
+  }
+  body.menu-open .nav .pills .pill { opacity: 1; transform: none; }
+  body.menu-open .nav .pills .pill:nth-child(2) { transition-delay: 0.04s; }
+  body.menu-open .nav .pills .pill:nth-child(3) { transition-delay: 0.08s; }
+  body.menu-open .nav .pills .pill:nth-child(4) { transition-delay: 0.12s; }
+  body.menu-open .nav .pills .pill:nth-child(5) { transition-delay: 0.16s; }
+  .nav .pills .pill .ic, .nav.proj-nav .pills .pill .ic { display: block; width: 26px; height: 26px; }
+  .nav .pills .pill[aria-current='true'], .nav .pills .pill.back { background: var(--pink); color: #fff; }
+  .pill.mob-home { display: inline-flex; padding: 0 22px; }
+  .nav.proj-nav .pills .pill.back { padding: 0 22px 0 12px; }
+}
