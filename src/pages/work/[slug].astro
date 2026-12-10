@@ -8,9 +8,6 @@ export function getStaticPaths() {
 }
 const { project: p } = Astro.props;
 const i = projects.findIndex((x) => x.slug === p.slug);
-const words = p.statement.split(' ');
-const lastWord = ' ' + words.pop();
-const lead = words.join(' ');
 const next = projects[(i + 1) % projects.length];
 
 // Carousel slides. Real images win; otherwise draw placeholder screens from the project colours.
@@ -41,6 +38,12 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
       <p class="eyebrow">{p.year} · {p.role}</p>
       <h1>{p.title}</h1>
       <p class="lede">{p.overview}</p>
+      <dl class="facts">
+        <div><dt>Role</dt><dd>{p.role}</dd></div>
+        <div><dt>Type</dt><dd>{categories[p.category]}</dd></div>
+        {p.industry && <div><dt>Industry</dt><dd>{p.industry}</dd></div>}
+        {p.website && <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.website}</a></dd></div>}
+      </dl>
       <ul class="tags"><li class="cat-tag" data-cat={p.category}>{categories[p.category]}</li>{p.tags.map((t) => <li>{t}</li>)}</ul>
     </header>
 
@@ -49,16 +52,6 @@ const groups = ['All', ...new Set(slides.map((s) => s.group))];
       <div><h2>Process</h2><ol>{p.process.map((s) => <li>{s}</li>)}</ol></div>
       <div><h2>Outcome</h2><p>{p.outcome}</p></div>
       {p.metrics.length > 0 && <dl class="metrics">{p.metrics.map((m) => <div><dt>{m.value}</dt><dd>{m.label}</dd></div>)}</dl>}
-    </section>
-
-    <section class="card ph-info" style="--i:2">
-      <dl>
-        <div><dt>Role</dt><dd>{p.role}</dd></div>
-        <div><dt>Type</dt><dd>{categories[p.category]}</dd></div>
-        {p.industry && <div><dt>Industry</dt><dd>{p.industry}</dd></div>}
-        {p.website && <div><dt>Website</dt><dd><a href={`https://${p.website}`} target="_blank" rel="noopener">{p.website}</a></dd></div>}
-      </dl>
-      <p class="statement">{lead}<span>{lastWord}</span></p>
     </section>
 
     <section class="carousel" aria-label={`${p.title} screens`} style={`--c1:${p.colors[0]};--c2:${p.colors[1]}`}>
