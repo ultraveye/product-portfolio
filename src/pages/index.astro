@@ -217,6 +217,7 @@ const rest = projects.filter((p) => !p.pinned);
       setTimeout(() => { show(); lkBody.classList.remove('out'); rolling = false; }, quick ? 0 : 420);
     };
     document.querySelector('[data-lucky]')!.addEventListener('click', () => { show(); dlg.showModal(); });
+    if (location.hash === '#lucky') { history.replaceState(null, '', location.pathname); show(); dlg.showModal(); } // from a case study menu
     lkRoll.addEventListener('click', roll);
     dlg.addEventListener('click', (e) => { if (e.target === dlg || (e.target as HTMLElement).closest('[data-close]')) dlg.close(); });
   </script>
