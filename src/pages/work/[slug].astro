@@ -77,9 +77,6 @@ const slides = p.images?.length
     </section>
   </div>
   <dialog class="lb" id="lb" aria-label="Gallery viewer">
-    <button class="lb-x" type="button" aria-label="Close" data-lb-close>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-    </button>
     <div class="lb-stage"></div>
   </dialog>
 </Plain>
@@ -89,7 +86,9 @@ const slides = p.images?.length
   const back = document.getElementById('back')!;
   let from = false;
   try { from = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {}
-  back.addEventListener('click', (e) => { if (from) { e.preventDefault(); history.back(); } });
+  // One step back: home if you came from home, the previous case study if you came from one.
+  // With no earlier page in this tab (opened in a new tab, or pasted link) it goes to the Work section instead.
+  back.addEventListener('click', (e) => { if (from && history.length > 1) { e.preventDefault(); history.back(); } });
 
   const root = document.querySelector('.carousel')!;
   const track = root.querySelector<HTMLElement>('.track')!;
@@ -168,16 +167,72 @@ const slides = p.images?.length
   };
   track.addEventListener('pointerdown', (e) => { dx0 = e.clientX; moved = 0; });
   addEventListener('pointermove', (e) => { if (down) moved = Math.max(moved, Math.abs(e.clientX - dx0)); });
+  const phone = matchMedia('(max-width: 520px)');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+  let origin: HTMLElement | null = null;   // the slide that was tapped (hidden while its copy is open)
+  let busy = false;                        // true while the viewer is opening or closing, so taps can't pile up
+
+  // On phones the slide you tap grows into the viewer, and shrinks back into place when it closes
+  const flip = (card: HTMLElement, r: DOMRect) => {            // a transform that makes the card look like rect r
+    const c = card.getBoundingClientRect(), k = r.height / c.height;
+    return `translate(${r.left + r.width / 2 - (c.left + c.width / 2)}px, ${r.top + r.height / 2 - (c.top + c.height / 2)}px) scale(${k})`;
+  };
+  const ready = (el: Element) => new Promise<void>((done) => {
+    if (el instanceof HTMLImageElement) { if (el.complete) done(); else el.decode().then(() => done(), () => done()); }
+    else if ((el as HTMLVideoElement).readyState >= 1) done();
+    else { el.addEventListener('loadedmetadata', () => done(), { once: true }); setTimeout(done, 400); }
+  });
+  const stopAnims = () => { lb.getAnimations({ subtree: true }).forEach((a) => a.cancel()); };
+
+  const openFor = async (sl: HTMLElement, n: number) => {
+    const rect = sl.getBoundingClientRect();               // measured at the moment of the tap
+    busy = true;
+    showAt(n); holdFor(1e9);
+    document.documentElement.style.overflow = 'hidden';   // the page behind must not scroll
+    lb.showModal();
+    const animate = phone.matches && !calm;
+    const card = stage.querySelector('.lb-card') as HTMLElement;
+    if (animate) card.style.opacity = '0';
+    await ready(card.querySelector('img, video')!);
+    if (!lb.open) { busy = false; return; }                // closed (Esc) while loading
+    if (!animate) { busy = false; return; }
+    origin = sl;
+    const start = flip(card, rect);
+    sl.style.visibility = 'hidden'; card.style.opacity = '';
+    lb.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    card.animate([{ transform: start }, { transform: 'none' }], { duration: 460, easing: EASE }).onfinish = () => { busy = false; };
+  };
+
+  const dismiss = () => {
+    if (!lb.open) return;
+    const card = stage.querySelector('.lb-card') as HTMLElement | null;
+    if (!phone.matches || calm || !card || !origin) { lb.close(); return; }
+    if (busy && card.getAnimations().length === 0) return; // still loading; ignore
+    busy = true;
+    stopAnims();                                           // measure from the resting layout, even if tapped mid-animation
+    const to = flip(card, origin.getBoundingClientRect());
+    lb.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+    card.animate([{ transform: 'none' }, { transform: to }], { duration: 360, easing: EASE, fill: 'forwards' }).onfinish = () => lb.close();
+  };
+
   track.addEventListener('click', (e) => {
-    if (moved > 6) return;                                  // it was a drag, not a tap
+    if (moved > 6 || lb.open || busy) return;              // a drag, or already open
     const sl = (e.target as Element).closest('.slide') as HTMLElement | null;
     const n = sl ? media.indexOf(sl) : -1;
-    if (n < 0) return;
-    showAt(n); holdFor(1e9); lb.showModal();
+    if (sl && n >= 0) openFor(sl, n);
   });
-  lb.addEventListener('close', () => { stage.innerHTML = ''; holdFor(2500); });
-  lb.addEventListener('click', (e) => {
-    const t = e.target as Element;
-    if (t.closest('[data-lb-close]') || t === lb || t === stage) lb.close();
+  lb.addEventListener('close', () => {
+    stopAnims(); stage.innerHTML = '';
+    if (origin) origin.style.visibility = '';
+    origin = null; busy = false;
+    document.documentElement.style.overflow = '';
+    holdFor(2500);
   });
+  lb.addEventListener('click', dismiss);                   // a tap anywhere closes it
+  lb.addEventListener('cancel', (e) => { if (phone.matches && !calm && origin) { e.preventDefault(); dismiss(); } }); // Esc
+  addEventListener('resize', () => { if (lb.open && !phone.matches && origin) lb.close(); });
+  let ty = 0;
+  lb.addEventListener('touchstart', (e) => { ty = e.touches[0].clientY; }, { passive: true });
+  lb.addEventListener('touchend', (e) => { if (Math.abs(e.changedTouches[0].clientY - ty) > 50) dismiss(); }, { passive: true });
 </script>

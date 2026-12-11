@@ -91,10 +91,77 @@ const rest = projects.filter((p) => !p.pinned);
           <a class="soc" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/><path d="M9.2 8.4c-.4.5-.5 1.2-.2 1.9.9 2 2.5 3.6 4.6 4.5.7.3 1.4.2 1.9-.2l.5-.6-1.9-1.3-.9.6c-1.1-.5-1.9-1.3-2.4-2.4l.6-.9-1.3-1.9z"/></svg>
           </a>
+          <button class="soc" type="button" aria-label="Fun resume" aria-haspopup="dialog" title="Fun resume" data-cv-open>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+          </button>
         </div>
         <img class="pic" src="/monkey.webp" alt="A monkey in a suit holding two phones" width="600" height="600" loading="lazy" />
       </div>
     </div></section>
+
+    <dialog class="cv-dlg" id="cv-dlg" aria-labelledby="cv-name">
+      <div class="cv-card">
+        <button class="lk-x cv-x" type="button" aria-label="Close" data-cv-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <div class="cv-scroll">
+          <header class="cv-head">
+            <img src="/dock/mahnoor.jpg" alt="" width="72" height="72" />
+            <div><h2 id="cv-name">{site.name}</h2><p>{site.resume.title}</p></div>
+          </header>
+          <p class="cv-intro">{site.resume.intro}</p>
+          <div class="cv-stickers">{site.resume.disciplines.map((d, i) => <span class={`cv-sticker d${i}`}>{d}</span>)}</div>
+
+          <section class="cv-sec">
+            <h3>Experience</h3>
+            <ul class="cv-list">{site.resume.experience.map((e) => (
+              <li><a href={`/work/${e.slug}`}><b>{e.name}</b><span>{e.role}</span><em>{e.when}</em></a></li>
+            ))}</ul>
+          </section>
+          <section class="cv-sec">
+            <h3>Selected projects</h3>
+            <ul class="cv-list">{site.resume.projects.map((e) => (
+              <li><a href={`/work/${e.slug}`}><b>{e.name}</b><span>{e.note}</span><em>{e.when}</em></a></li>
+            ))}</ul>
+          </section>
+          <section class="cv-sec">
+            <h3>Industries</h3>
+            <div class="cv-tags">{site.resume.industries.map((t) => <span>{t}</span>)}</div>
+          </section>
+          {(site.resume.spotify || site.resume.now.listening.title || site.resume.now.reading.title) && (
+            <section class="cv-sec">
+              {site.resume.spotify && (
+                <a class="cv-now" data-spotify hidden target="_blank" rel="noopener noreferrer">
+                  <div><small data-sp-label>Now listening</small><p><span data-sp-title></span><span class="by" data-sp-by></span></p></div>
+                  <img data-sp-cover alt="" width="48" height="48" />
+                </a>
+              )}
+              {[{ label: 'Now listening', ...site.resume.now.listening }, { label: 'Now reading', ...site.resume.now.reading }].filter((n) => n.title && !(site.resume.spotify && n.label === 'Now listening')).map((n) => {
+                const Tag = n.link ? 'a' : 'div';
+                return (
+                  <Tag class="cv-now" href={n.link || undefined} target={n.link ? '_blank' : undefined} rel={n.link ? 'noopener noreferrer' : undefined}>
+                    <div><small>{n.label}</small><p>{n.title}{n.by && <span class="by">{n.by}</span>}</p></div>
+                    {n.cover && <img src={n.cover} alt="" width="48" height="48" loading="lazy" />}
+                  </Tag>
+                );
+              })}
+            </section>
+          )}
+          {site.resume.fun.some((f) => f.value) && (
+            <section class="cv-sec">
+              {site.resume.fun.filter((f) => f.value).map((f) => <div class="cv-fun"><small>{f.label}</small><p>{f.value}</p></div>)}
+            </section>
+          )}
+          <section class="cv-sec cv-clock">
+            <svg class="clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#fff" stroke="#0e0e0e" stroke-width="2"/><line id="cv-h" x1="50" y1="50" x2="50" y2="28" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/><line id="cv-m" x1="50" y1="50" x2="50" y2="16" stroke="#0e0e0e" stroke-width="3" stroke-linecap="round"/><line id="cv-s" x1="50" y1="56" x2="50" y2="12" stroke="#6b7bdc" stroke-width="1.6" stroke-linecap="round"/><circle cx="50" cy="50" r="3.4" fill="#ff59e0"/></svg>
+            <div><small>Based in</small><p>Karachi</p><small id="cv-time"></small></div>
+          </section>
+          <div class="cv-links">
+            <a class="pill" href={site.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <a class="pill" href={`mailto:${site.email}`}>Email</a>
+            <a class="pill" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+          </div>
+        </div>
+      </div>
+    </dialog>
 
     <dialog class="lucky-dlg" id="lucky-dlg" aria-labelledby="lucky-title">
       <div class="lucky-card">
@@ -220,5 +287,39 @@ const rest = projects.filter((p) => !p.pinned);
     if (location.hash === '#lucky') { history.replaceState(null, '', location.pathname); show(); dlg.showModal(); } // from a case study menu
     lkRoll.addEventListener('click', roll);
     dlg.addEventListener('click', (e) => { if (e.target === dlg || (e.target as HTMLElement).closest('[data-close]')) dlg.close(); });
+
+    // Fun resume: opens as a card; the clock shows the time in Karachi
+    const cv = document.getElementById('cv-dlg') as HTMLDialogElement;
+    const hH = document.getElementById('cv-h')!, hM = document.getElementById('cv-m')!, hS = document.getElementById('cv-s')!, tx = document.getElementById('cv-time')!;
+    let cvTimer = 0;
+    const tick = () => {
+      const t = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Karachi' }));
+      const sec = t.getSeconds(), min = t.getMinutes() + sec / 60, hr = (t.getHours() % 12) + min / 60;
+      hS.setAttribute('transform', `rotate(${sec * 6} 50 50)`); hM.setAttribute('transform', `rotate(${min * 6} 50 50)`); hH.setAttribute('transform', `rotate(${hr * 30} 50 50)`);
+      tx.textContent = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ' · UTC+5';
+    };
+
+    // Spotify: shows what is playing right now, or the last track played
+    const sp = document.querySelector('[data-spotify]') as HTMLAnchorElement | null;
+    let spAt = 0;
+    const loadSpotify = async () => {
+      if (!sp || Date.now() - spAt < 60000) return;
+      spAt = Date.now();
+      try {
+        const r = await fetch('/api/now-playing');
+        const d = r.ok ? await r.json() : null;
+        if (!d || !d.title) return;
+        (sp.querySelector('[data-sp-label]') as HTMLElement).textContent = d.playing ? 'Now listening' : 'Last played';
+        (sp.querySelector('[data-sp-title]') as HTMLElement).textContent = d.title;
+        (sp.querySelector('[data-sp-by]') as HTMLElement).textContent = d.by || '';
+        const img = sp.querySelector('[data-sp-cover]') as HTMLImageElement;
+        if (d.cover) { img.src = d.cover; img.hidden = false; } else img.hidden = true;
+        if (d.link) sp.href = d.link; else sp.removeAttribute('href');
+        sp.hidden = false;
+      } catch { /* offline or not set up yet: the line just stays hidden */ }
+    };
+    document.querySelector('[data-cv-open]')!.addEventListener('click', () => { loadSpotify(); tick(); cvTimer = window.setInterval(tick, 1000); cv.showModal(); cv.querySelector('.cv-scroll')!.scrollTop = 0; });
+    cv.addEventListener('close', () => clearInterval(cvTimer));
+    cv.addEventListener('click', (e) => { if (e.target === cv || (e.target as HTMLElement).closest('[data-cv-close]')) cv.close(); });
   </script>
 </Plain>
