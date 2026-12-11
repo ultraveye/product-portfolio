@@ -21,7 +21,7 @@ const slides = p.images?.length
   ? p.images.map((src) => ({ img: src, group: 'Screens', kind: 'shot' }))
   : kinds.map((kind, n) => ({ img: '', kind, group: kind === 'phone' || kind === 'wide' ? 'Screens' : 'Details', n }));
 ---
-<Plain title={`${p.title} — ${site.name}`}>
+<Plain title={`${p.title} — ${site.name}`} description={p.summary}>
   <div class="stack proj-page">
     <nav class="card nav proj-nav" style="--i:0" aria-label="Project">
       <a href="/" aria-label="Home" class="mark-link">
