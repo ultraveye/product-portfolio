@@ -18,10 +18,15 @@ export const site = {
     { label: 'Dribbble', href: '#' },
     { label: 'Read.cv', href: '#' },
   ],
+  // The big line at the top of the home page. The second line changes every few seconds.
+  hero: {
+    lead: 'I design and build products',
+    lines: ['that are useful.', 'that feel simple.', 'that feel trusted.', 'that feel more alive.'],
+  },
   // The fun resume (Contact > document icon). Leave a value '' to hide that line.
   resume: {
     title: 'Product designer',
-    intro: 'I enjoy fixing what’s broken, or building what isn’t there yet 👷🏼‍♀️🐇\n\nOutside of work, I love experimenting with interactive design formats: touch design, AV interactions, whimsical tech and more. The world is my oyster 🦪',
+    intro: 'undiagnosed but peer reviewed',
     disciplines: ['Product', 'Brand', 'Graphic'],
     industries: ['Education', 'Fintech', 'Food & beverage', 'Coworking', 'Consumer apps'],
     // Now listening / Now reading. Fill in title (and by) to show a line; leave title '' to hide it.

@@ -38,9 +38,12 @@ const rest = projects.filter((p) => !p.pinned);
     <section class="collapse" id="info" data-section="info"><div class="inner" style="padding:0"><div class="stackin" style="display:flex;flex-direction:column;gap:var(--gap)">
       <div class="card info" style="--i:1">
         <div class="info-top">
-          <img class="portrait" src="/dock/mahnoor.jpg" alt={`Portrait of ${site.name}`} />
+          <img class="portrait" src="/profile-home.jpg" alt={`Portrait of ${site.name}`} width="220" height="220" />
         </div>
-        <p class="bio">I’m Mahnoor, a designer in Karachi working across education, fintech and consumer apps. I spend as much time figuring out what a product should do as how it should look, and I like staying close to the engineers until it’s out in the world.</p>
+        <div class="bio hero">
+          <div class="hl-id"><img class="hl-avatar" src="/profile-home.jpg" alt={`Portrait of ${site.name}`} width="64" height="64" /><p class="hl-name"><b>{site.name}</b><span>{site.role}</span></p></div>
+          <p class="hl" id="hl" data-lines={JSON.stringify(site.hero.lines)}><span class="hl-lead">{site.hero.lead}</span> <span class="roll" id="roll"><span class="roll-t" id="roll-t">{site.hero.lines[0]}</span></span></p>
+        </div>
       </div>
       <div class="card logos" style="--i:2" role="region" aria-label="Brands I've worked with">
         <div class="fade">
@@ -143,7 +146,7 @@ const rest = projects.filter((p) => !p.pinned);
             <a class="pill" href={`mailto:${site.email}`}>Email</a>
             <a class="pill" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
           </div>
-          <img class="cv-gif" src="/gifs/resume%20gif.gif" alt="" loading="lazy" decoding="async" />
+          <video class="cv-gif" data-src="/gifs/resume.mp4" muted loop playsinline preload="none" aria-hidden="true"></video>
         </div>
       </div>
     </dialog>
@@ -275,16 +278,52 @@ const rest = projects.filter((p) => !p.pinned);
 
     // Fun resume: opens as a card; the clock shows the time in Karachi
     const cv = document.getElementById('cv-dlg') as HTMLDialogElement;
+    // Home line: the second line slides up and swaps every few seconds (or when tapped)
+    {
+      const hl = document.getElementById('hl')!, roll = document.getElementById('roll')!, rt = document.getElementById('roll-t')!;
+      const lines: string[] = JSON.parse(hl.dataset.lines!);
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let at = 0, busy = false, timer = 0;
+      // keep the card the same height whichever line is showing
+      const reserve = () => {
+        roll.style.minHeight = '';
+        let tallest = roll.offsetHeight; const keep = rt.textContent!;
+        lines.forEach((t) => { rt.textContent = t; tallest = Math.max(tallest, roll.offsetHeight); });
+        rt.textContent = keep; roll.style.minHeight = tallest + 'px';
+      };
+      const next = () => {
+        if (busy || document.hidden) return;
+        busy = true; at = (at + 1) % lines.length;
+        if (calm) { rt.textContent = lines[at]; busy = false; return; }
+        const out = rt.animate([{ transform: 'translateY(0)', opacity: 1, filter: 'blur(0)' }, { transform: 'translateY(-55%)', opacity: 0, filter: 'blur(5px)' }], { duration: 280, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' });
+        out.onfinish = () => {
+          rt.textContent = lines[at];
+          rt.animate([{ transform: 'translateY(55%)', opacity: 0, filter: 'blur(5px)' }, { transform: 'translateY(0)', opacity: 1, filter: 'blur(0)' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => { out.cancel(); busy = false; };
+        };
+      };
+      const start = () => { clearInterval(timer); timer = window.setInterval(next, 3800); };
+      hl.addEventListener('click', () => { next(); start(); });
+      reserve(); addEventListener('resize', reserve); document.fonts?.ready.then(reserve);
+      start();
+    }
+
+    // The resume clip is a light video that only downloads once the card is opened (a GIF this size was heavy for phones)
+    const cvVid = cv.querySelector('video.cv-gif') as HTMLVideoElement;
+    const playCv = () => { if (!cvVid.src) cvVid.src = cvVid.dataset.src!; cvVid.play().catch(() => {}); };
+    cv.addEventListener('close', () => cvVid.pause());
+
     // Spotify: shows what is playing right now, or the last track played
     const sp = document.querySelector('[data-spotify]') as HTMLAnchorElement | null;
     let spAt = 0;
-    const loadSpotify = async () => {
-      if (!sp || Date.now() - spAt < 60000) return;
-      spAt = Date.now();
+    let spBusy = false;
+    const loadSpotify = async (tries = 2) => {
+      if (!sp || spBusy || Date.now() - spAt < 60000) return;
+      spBusy = true;
       try {
-        const r = await fetch('/api/now-playing');
+        const r = await fetch('/api/now-playing', { cache: 'no-store' });
         const d = r.ok ? await r.json() : null;
-        if (!d || !d.title) return;
+        if (!d || !d.title) throw new Error('empty');
+        spAt = Date.now();                       // only remember a good answer, so a failed try can be repeated
         (sp.querySelector('[data-sp-label]') as HTMLElement).textContent = d.playing ? 'Now listening' : 'Last played';
         (sp.querySelector('[data-sp-title]') as HTMLElement).textContent = d.title;
         (sp.querySelector('[data-sp-by]') as HTMLElement).textContent = d.by || '';
@@ -292,9 +331,13 @@ const rest = projects.filter((p) => !p.pinned);
         if (d.cover) { img.src = d.cover; img.hidden = false; } else img.hidden = true;
         if (d.link) sp.href = d.link; else sp.removeAttribute('href');
         sp.hidden = false;
-      } catch { /* offline or not set up yet: the line just stays hidden */ }
+      } catch {                                  // slow or dropped connection: try again once, otherwise the line stays hidden
+        if (tries > 1) setTimeout(() => { spBusy = false; loadSpotify(tries - 1); }, 2500);
+      }
+      spBusy = false;
     };
-    document.querySelector('[data-cv-open]')!.addEventListener('click', () => { loadSpotify(); cv.showModal(); cv.querySelector('.cv-scroll')!.scrollTop = 0; });
+    window.addEventListener('load', () => setTimeout(() => loadSpotify(), 800));   // ready before the card is opened
+    document.querySelector('[data-cv-open]')!.addEventListener('click', () => { loadSpotify(); cv.showModal(); playCv(); cv.querySelector('.cv-scroll')!.scrollTop = 0; });
     cv.addEventListener('click', (e) => { if (e.target === cv || (e.target as HTMLElement).closest('[data-cv-close]')) cv.close(); });
   </script>
 </Plain>
