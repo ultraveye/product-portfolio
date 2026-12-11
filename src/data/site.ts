@@ -21,17 +21,8 @@ export const site = {
   // The fun resume (Contact > document icon). Leave a value '' to hide that line.
   resume: {
     title: 'Product designer',
-    intro: 'A designer in Karachi working across education, fintech and consumer apps, staying close to the engineers until it’s out in the world.',
+    intro: 'I enjoy fixing what’s broken, or building what isn’t there yet 👷🏼‍♀️🐇\n\nOutside of work, I love experimenting with interactive design formats: touch design, AV interactions, whimsical tech and more. The world is my oyster 🦪',
     disciplines: ['Product', 'Brand', 'Graphic'],
-    experience: [
-      { name: 'Maqsad', role: 'Product Designer', when: 'Dec 2025 – Present', slug: 'maqsad' },
-      { name: 'Rspace', role: 'Brand Designer', when: '2024 – 2025', slug: 'rspace' },
-      { name: 'June', role: 'Brand, Socials', when: '2023 – 2025', slug: 'june' },
-    ],
-    projects: [
-      { name: 'Parwaaz', note: 'Investing app and brand, final-year thesis', when: '2026', slug: 'parwaaz' },
-      { name: 'Azeem Designs', note: 'Portfolio built from 41 recorded prototypes', when: '2026', slug: 'azeems-portfolio' },
-    ],
     industries: ['Education', 'Fintech', 'Food & beverage', 'Coworking', 'Consumer apps'],
     // Now listening / Now reading. Fill in title (and by) to show a line; leave title '' to hide it.
     // cover: optional image in /public, e.g. '/resume/song.jpg'. link: optional page to open when tapped.
@@ -39,7 +30,7 @@ export const site = {
     spotify: true,
     now: {
       listening: { title: '', by: '', cover: '', link: '' },
-      reading: { title: '', by: '', cover: '', link: '' },
+      reading: { title: 'Nausea', by: 'Jean-Paul Sartre', cover: '/resume/nausea.jpg', link: '' },
     },
     fun: [
       { label: 'Currently obsessed with', value: '' },

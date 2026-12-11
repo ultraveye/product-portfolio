@@ -20,7 +20,7 @@ async function accessToken(env) {
 }
 
 // Only the few fields the page needs are passed on.
-function shape(item, playing) {
+function shape(item, playing, progress) {
   if (!item) return null;
   const isEpisode = item.type === 'episode';
   const images = (isEpisode ? item.images : item.album && item.album.images) || [];
@@ -32,6 +32,8 @@ function shape(item, playing) {
     by: isEpisode ? (item.show && item.show.name) || '' : (item.artists || []).map((a) => a.name).join(', '),
     cover: mid,
     link: (item.external_urls && item.external_urls.spotify) || '',
+    progress: playing ? progress || 0 : 0,
+    duration: playing ? item.duration_ms || 0 : 0,
   };
 }
 
@@ -43,7 +45,7 @@ async function nowPlaying(env) {
     const cur = await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode', { headers });
     if (cur.status === 200) {
       const data = await cur.json();
-      if (data && data.is_playing && data.item) return json(shape(data.item, true));
+      if (data && data.is_playing && data.item) return json(shape(data.item, true, data.progress_ms));
     }
     const rec = await fetch('https://api.spotify.com/v1/me/player/recently-played?limit=1', { headers });
     if (rec.ok) {

@@ -477,3 +477,6 @@ a.cv-now:hover p { color: var(--pink); }
 .cv-now[hidden] { display: none; }
 .cv-now p .by:not(:empty)::before { content: ', '; }
 .cv-now p .by { color: var(--muted); }
+.cv-now img.book { width: 44px; height: 66px; border-radius: 6px; box-shadow: 0 6px 14px -8px rgba(0,0,0,0.5); }
+.cv-intro { white-space: pre-line; }
+.cv-gif { display: block; width: 100%; height: auto; border-radius: 22px; margin-top: 4px; }

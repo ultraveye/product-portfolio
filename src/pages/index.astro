@@ -111,18 +111,6 @@ const rest = projects.filter((p) => !p.pinned);
           <div class="cv-stickers">{site.resume.disciplines.map((d, i) => <span class={`cv-sticker d${i}`}>{d}</span>)}</div>
 
           <section class="cv-sec">
-            <h3>Experience</h3>
-            <ul class="cv-list">{site.resume.experience.map((e) => (
-              <li><a href={`/work/${e.slug}`}><b>{e.name}</b><span>{e.role}</span><em>{e.when}</em></a></li>
-            ))}</ul>
-          </section>
-          <section class="cv-sec">
-            <h3>Selected projects</h3>
-            <ul class="cv-list">{site.resume.projects.map((e) => (
-              <li><a href={`/work/${e.slug}`}><b>{e.name}</b><span>{e.note}</span><em>{e.when}</em></a></li>
-            ))}</ul>
-          </section>
-          <section class="cv-sec">
             <h3>Industries</h3>
             <div class="cv-tags">{site.resume.industries.map((t) => <span>{t}</span>)}</div>
           </section>
@@ -139,7 +127,7 @@ const rest = projects.filter((p) => !p.pinned);
                 return (
                   <Tag class="cv-now" href={n.link || undefined} target={n.link ? '_blank' : undefined} rel={n.link ? 'noopener noreferrer' : undefined}>
                     <div><small>{n.label}</small><p>{n.title}{n.by && <span class="by">{n.by}</span>}</p></div>
-                    {n.cover && <img src={n.cover} alt="" width="48" height="48" loading="lazy" />}
+                    {n.cover && <img class={n.label === 'Now reading' ? 'book' : ''} src={n.cover} alt="" width={n.label === 'Now reading' ? 44 : 48} height={n.label === 'Now reading' ? 66 : 48} loading="lazy" />}
                   </Tag>
                 );
               })}
@@ -150,15 +138,12 @@ const rest = projects.filter((p) => !p.pinned);
               {site.resume.fun.filter((f) => f.value).map((f) => <div class="cv-fun"><small>{f.label}</small><p>{f.value}</p></div>)}
             </section>
           )}
-          <section class="cv-sec cv-clock">
-            <svg class="clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#fff" stroke="#0e0e0e" stroke-width="2"/><line id="cv-h" x1="50" y1="50" x2="50" y2="28" stroke="#0e0e0e" stroke-width="4" stroke-linecap="round"/><line id="cv-m" x1="50" y1="50" x2="50" y2="16" stroke="#0e0e0e" stroke-width="3" stroke-linecap="round"/><line id="cv-s" x1="50" y1="56" x2="50" y2="12" stroke="#6b7bdc" stroke-width="1.6" stroke-linecap="round"/><circle cx="50" cy="50" r="3.4" fill="#ff59e0"/></svg>
-            <div><small>Based in</small><p>Karachi</p><small id="cv-time"></small></div>
-          </section>
           <div class="cv-links">
             <a class="pill" href={site.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
             <a class="pill" href={`mailto:${site.email}`}>Email</a>
             <a class="pill" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
           </div>
+          <img class="cv-gif" src="/gifs/resume%20gif.gif" alt="" loading="lazy" decoding="async" />
         </div>
       </div>
     </dialog>
@@ -290,15 +275,6 @@ const rest = projects.filter((p) => !p.pinned);
 
     // Fun resume: opens as a card; the clock shows the time in Karachi
     const cv = document.getElementById('cv-dlg') as HTMLDialogElement;
-    const hH = document.getElementById('cv-h')!, hM = document.getElementById('cv-m')!, hS = document.getElementById('cv-s')!, tx = document.getElementById('cv-time')!;
-    let cvTimer = 0;
-    const tick = () => {
-      const t = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Karachi' }));
-      const sec = t.getSeconds(), min = t.getMinutes() + sec / 60, hr = (t.getHours() % 12) + min / 60;
-      hS.setAttribute('transform', `rotate(${sec * 6} 50 50)`); hM.setAttribute('transform', `rotate(${min * 6} 50 50)`); hH.setAttribute('transform', `rotate(${hr * 30} 50 50)`);
-      tx.textContent = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ' · UTC+5';
-    };
-
     // Spotify: shows what is playing right now, or the last track played
     const sp = document.querySelector('[data-spotify]') as HTMLAnchorElement | null;
     let spAt = 0;
@@ -318,8 +294,7 @@ const rest = projects.filter((p) => !p.pinned);
         sp.hidden = false;
       } catch { /* offline or not set up yet: the line just stays hidden */ }
     };
-    document.querySelector('[data-cv-open]')!.addEventListener('click', () => { loadSpotify(); tick(); cvTimer = window.setInterval(tick, 1000); cv.showModal(); cv.querySelector('.cv-scroll')!.scrollTop = 0; });
-    cv.addEventListener('close', () => clearInterval(cvTimer));
+    document.querySelector('[data-cv-open]')!.addEventListener('click', () => { loadSpotify(); cv.showModal(); cv.querySelector('.cv-scroll')!.scrollTop = 0; });
     cv.addEventListener('click', (e) => { if (e.target === cv || (e.target as HTMLElement).closest('[data-cv-close]')) cv.close(); });
   </script>
 </Plain>
