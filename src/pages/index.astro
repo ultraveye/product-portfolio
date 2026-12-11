@@ -280,7 +280,8 @@ const rest = projects.filter((p) => !p.pinned);
     const cv = document.getElementById('cv-dlg') as HTMLDialogElement;
     // Home line: the second line slides up and swaps every few seconds (or when tapped)
     {
-      const hl = document.getElementById('hl')!, roll = document.getElementById('roll')!, rt = document.getElementById('roll-t')!;
+      const hl = document.getElementById('hl')!, roll = document.getElementById('roll')!;
+      let rt = document.getElementById('roll-t')!;
       const lines: string[] = JSON.parse(hl.dataset.lines!);
       const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       let at = 0, busy = false, timer = 0;
@@ -291,17 +292,21 @@ const rest = projects.filter((p) => !p.pinned);
         lines.forEach((t) => { rt.textContent = t; tallest = Math.max(tallest, roll.offsetHeight); });
         rt.textContent = keep; roll.style.minHeight = tallest + 'px';
       };
+      // the old line and the new one move together (transform + opacity only, so it stays smooth)
       const next = () => {
         if (busy || document.hidden) return;
         busy = true; at = (at + 1) % lines.length;
         if (calm) { rt.textContent = lines[at]; busy = false; return; }
-        const out = rt.animate([{ transform: 'translateY(0)', opacity: 1, filter: 'blur(0)' }, { transform: 'translateY(-55%)', opacity: 0, filter: 'blur(5px)' }], { duration: 280, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' });
-        out.onfinish = () => {
-          rt.textContent = lines[at];
-          rt.animate([{ transform: 'translateY(55%)', opacity: 0, filter: 'blur(5px)' }, { transform: 'translateY(0)', opacity: 1, filter: 'blur(0)' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => { out.cancel(); busy = false; };
+        const old = rt, nu = rt.cloneNode(false) as HTMLElement;
+        nu.textContent = lines[at]; nu.removeAttribute('id'); nu.style.cssText = 'position:absolute;left:0;right:0;top:0';
+        roll.appendChild(nu);
+        const ease = 'cubic-bezier(.65,0,.25,1)', t = 380;
+        old.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-70%)', opacity: 0 }], { duration: t, easing: ease, fill: 'forwards' });
+        nu.animate([{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: t, easing: ease }).onfinish = () => {
+          old.remove(); nu.style.cssText = ''; nu.id = 'roll-t'; rt = nu; busy = false;
         };
       };
-      const start = () => { clearInterval(timer); timer = window.setInterval(next, 3800); };
+      const start = () => { clearInterval(timer); timer = window.setInterval(next, 2400); };
       hl.addEventListener('click', () => { next(); start(); });
       reserve(); addEventListener('resize', reserve); document.fonts?.ready.then(reserve);
       start();

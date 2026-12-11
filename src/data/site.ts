@@ -21,7 +21,7 @@ export const site = {
   // The big line at the top of the home page. The second line changes every few seconds.
   hero: {
     lead: 'I design and build products',
-    lines: ['that are useful.', 'that feel simple.', 'that feel trusted.', 'that feel more alive.'],
+    lines: ['that are useful.', 'that feel simple.', 'that feel trusted.', 'that feel alive.'],
   },
   // The fun resume (Contact > document icon). Leave a value '' to hide that line.
   resume: {
