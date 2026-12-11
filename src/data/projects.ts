@@ -128,7 +128,7 @@ export const projects: Project[] = [
   },
   {
     slug: 'azeems-portfolio',
-    title: 'Azeem Designs',
+    title: 'Azeem’s Portfolio',
     category: 'uiux',
     pinned: true,
     summary: 'A portfolio where a product designer’s work moves instead of sitting still.',
