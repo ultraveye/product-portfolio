@@ -506,3 +506,26 @@ a.cv-now:hover p { color: var(--pink); }
   .info-top { display: none; }
   .hl-avatar { display: block; }
 }
+
+/* Hidden case study (nayapay) */
+.np-sec { padding: 32px; display: grid; gap: 28px; }
+.np-text { display: grid; gap: 12px; align-content: start; }
+.np-k { margin: 0; color: var(--muted); font-size: 15px; }
+.np-sec h2 { margin: 0; font-size: clamp(26px, 3.4vw, 44px); letter-spacing: -0.04em; line-height: 1.02; font-weight: 600; max-width: 18em; }
+.np-sec p { margin: 0; font-size: clamp(18px, 1.8vw, 22px); letter-spacing: -0.02em; line-height: 1.32; max-width: 34em; }
+.np-sec .np-k { font-size: 15px; }
+.np-shots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.np-shots img { width: 100%; height: auto; display: block; border-radius: 22px; background: var(--chip); box-shadow: 0 0 0 1px rgba(0,0,0,0.06); }
+.np-measure { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 10px 0 0; }
+.np-measure div { background: var(--chip); border-radius: 22px; padding: 18px; }
+.np-measure dt { font-weight: 600; font-size: 19px; letter-spacing: -0.03em; }
+.np-measure dd { margin: 6px 0 0; color: var(--muted); font-size: 16px; line-height: 1.3; }
+.np-todo { background: #fff6c9; border-radius: 16px; padding: 14px 16px; font-size: 16px !important; max-width: 40em !important; }
+.np-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+@media (max-width: 520px) {
+  .np-sec { padding: 20px; gap: 20px; }
+  .np-sec p { font-size: 16px; }
+  .np-shots { grid-auto-columns: 62%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
+  .np-shots::-webkit-scrollbar { display: none; }
+  .np-shots img { scroll-snap-align: start; }
+}

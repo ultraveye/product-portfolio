@@ -2,8 +2,8 @@
 import '../styles/cards.css';
 import GradientBg from '../components/GradientBg.astro';
 import { site } from '../data/site';
-interface Props { title?: string; description?: string }
-const { title, description } = Astro.props;
+interface Props { title?: string; description?: string; noindex?: boolean }
+const { title, description, noindex } = Astro.props;
 const desc = description ?? site.tagline;
 const pageTitle = title ?? `${site.name} — ${site.role}`;
 const origin = 'https://mahnoor.info';
@@ -16,6 +16,7 @@ const img = origin + '/og.png';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="canonical" href={url} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={site.name} />
     <meta name="description" content={desc} />
