@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="coins" clip-path="url(#clip0_0_70)">
+<path id="Icon" d="M8.63685 3.81152C11.2737 1.17343 15.5504 1.17445 18.1883 3.81152C20.8261 6.44859 20.8261 10.7256 18.1883 13.3637M15.3426 13.4115C15.3426 17.1423 12.3184 20.1667 8.58796 20.1667C4.85748 20.1667 1.83333 17.1423 1.83333 13.4115C1.83333 9.68076 4.85748 6.65638 8.58796 6.65638C12.3184 6.65638 15.3426 9.68076 15.3426 13.4115Z" stroke-width="1.83333" stroke-linecap="round" stroke-linejoin="round" stroke="black" stroke-opacity="0.8"/>
+</g>
+<defs>
+<clipPath id="clip0_0_70">
+<rect width="22" height="22" fill="white"/>
+</clipPath>
+</defs>
+</svg>

@@ -139,6 +139,7 @@ const slides = p.images?.length
   addEventListener('pointerup', () => holdFor(2500));
   track.addEventListener('touchstart', () => holdFor(1e9), { passive: true });
   track.addEventListener('touchend', () => holdFor(3000), { passive: true });
+  track.addEventListener('wheel', (e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) holdFor(3000); }, { passive: true });
   track.addEventListener('keydown', () => holdFor(4000));
 
   const tick = (t: number) => {
