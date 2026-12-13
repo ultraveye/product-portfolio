@@ -8,8 +8,13 @@ const sections = [
   {
     title: 'Account opening in two short steps',
     paras: [
-      'Most investing apps hand first-timers one long KYC form. I split it into two short parts: Getting to know you (your CNIC and details) and Let’s talk money (bank, IBAN, tax and broker). Each is in plain words. Exploring the app and logging in skip it, and a Sahulat account needs only a CNIC.',
+      'Most apps hand first-timers one long KYC form. Parwaaz splits it into two short parts.',
     ],
+    bullets: [
+      'Getting to know you: your CNIC and details.',
+      'Let’s talk money: bank, IBAN, tax and broker.',
+    ],
+    after: 'One thing is stressed throughout: layman’s terms, in every scenario where it’s possible.',
     shots: [
       ['03-1-choose-your-account', 'Pick an account type. Sahulat needs only a CNIC.'],
       ['01-2-phone-number', 'Start with a mobile number.'],
@@ -19,9 +24,9 @@ const sections = [
     ],
   },
   {
-    title: 'Shares, not maths',
+    title: 'Buying a share',
     paras: [
-      'Shares come in whole numbers, so a beginner has to work out what they can afford before buying. Here you pick a number of shares and the total in rupees updates as you go. Shortcuts for 1 share, 2 shares and the maximum make a first buy a couple of taps.',
+      'Shares come in whole numbers, so a beginner has to work out what they can afford before buying. In Parwaaz, you pick a number of shares and the total in rupees updates as you go.',
     ],
     shots: [
       ['15-3-amount', 'Pick shares; the rupee total updates as you tap.'],
@@ -29,9 +34,9 @@ const sections = [
     ],
   },
   {
-    title: 'Three things to buy',
+    title: 'What you can buy',
     paras: [
-      'PSX stocks, ETFs and digital gold: a short list a beginner can follow. Gold is the anchor. People already trust it, and that trust carries over to the app. It also brings PSX and PMEX into one interface, and you can convert between asset types.',
+      'PSX stocks, ETFs and digital gold: a short list a beginner can follow. Gold acts as a familiar anchor, but is introduced in a new light. It also brings PSX and PMEX into one interface, and you can convert between asset types.',
     ],
     shots: [
       ['10-stocks', 'Stocks, gold and ETFs in one place.'],
@@ -40,21 +45,26 @@ const sections = [
     ],
   },
   {
-    title: 'Practice before it’s real',
+    title: 'Play and learn',
     paras: [
-      'A switch in your profile gives you PKR 100,000 of dummy money at real prices. Short scenarios, like a sudden price drop, ask what you’d do, then explain what happened and the rule of thumb behind it.',
+      'A switch in your profile lets you set an amount of dummy money, one you would realistically be working with.',
+      'Parwaaz also doubles down on the learning aspect by giving users real-life market scenarios, like a sudden price drop. It asks what you’d do, then explains what happened and the rule of thumb behind it.',
     ],
     shots: [
       ['19-1-practice-mode-off', 'Practice mode is a switch in your profile.'],
-      ['09-5-practice-home', 'PKR 100,000 of dummy money.'],
+      ['09-5-practice-home', 'Dummy money to practise with.'],
       ['18-3-scenario-3-if-you-put-it-in-stocks', 'A scenario, then the rule of thumb.'],
     ],
   },
   {
-    title: 'Always knowing what’s happening',
+    title: 'Stay in the loop',
     paras: [
-      'A money app has to say what is going on at every moment. An order shows as in progress on Home, settles into a clear notice, and stays in a notifications panel with everything else.',
-      'When something goes wrong, the screen says what happened, what didn’t change and what to do next. If the connection drops, the order simply isn’t placed, and the screen says no money left your cash balance.',
+      'A money app should never leave you guessing, so:',
+    ],
+    bullets: [
+      'Every order shows as in progress on Home, then settles into a clear notice.',
+      { t: 'When something fails, the screen says three things:', sub: ['what happened,', 'what didn’t change,', 'what to do next.'] },
+      'If the connection drops, the order isn’t placed, and the screen says no money left your balance.',
     ],
     shots: [
       ['states/s2', 'An order in progress, right on Home.'],
@@ -66,11 +76,9 @@ const sections = [
   },
 ];
 const measures = [
-  'Account-opening completion, and where people drop off between the two steps.',
-  'Time from sign-up to first investment.',
-  'First buys made with the share shortcuts, and orders cancelled at review.',
-  'How many practice users go on to make a first real investment.',
-  'Support questions asking “where’s my money?” after a transfer.',
+  { t: 'Sign-up completion', d: 'how many people who start opening an account actually finish. This links to the “big scary jump” section.' },
+  { t: 'First investment', d: 'how many new accounts make a first buy, and how quickly. This links to accounts sitting unused after approval.' },
+  { t: 'Coming back', d: 'whether people check in or buy again in the first month, not just once.' },
 ];
 ---
 <Plain title={`Parwaaz, a case study · ${site.name}`} description="A micro-investing app for first-time investors in Pakistan: a beginner-friendly KYC, a share calculator, three starter assets and a practice mode that teaches." noindex>
@@ -122,7 +130,8 @@ const measures = [
 
     <section class="card np-sec np-text" style="--i:1">
       <h2>Investing feels like a big, scary jump</h2>
-      <p>Fewer than 1 in 300 Pakistanis invest in the stock market. Trading apps are built for people who already know how, so beginners stall at the first step.</p>
+      <p>Pakistan has 705,888 stock market investors (PSX, November 2026), which adds up to fewer than 1 in 300 people.</p>
+      <p>One survey found that 68% of participants had abandoned a financial app mid-sign-up because it was too long or too complicated. That is the problem Parwaaz sets out to remove.</p>
     </section>
 
     {sections.map((s) => (
@@ -130,6 +139,8 @@ const measures = [
         <div class="np-text">
           <h2>{s.title}</h2>
           {s.paras.map((t) => <p>{t}</p>)}
+          {s.bullets && <ul>{s.bullets.map((b) => typeof b === 'string' ? <li>{b}</li> : <li>{b.t}<ul>{b.sub.map((x) => <li>{x}</li>)}</ul></li>)}</ul>}
+          {s.after && <p>{s.after}</p>}
         </div>
         <div class="np-shots">
           {s.shots.map(([n, cap]) => (
@@ -142,11 +153,28 @@ const measures = [
       </section>
     ))}
 
-    <section class="card np-sec" style="--i:1" aria-label="Brand and design basics">
+    <section class="card np-sec" style="--i:1" aria-label="What I let go of">
       <div class="np-text">
-        <h2>The basics</h2>
-        <p>One typeface, the iOS system font, so the app feels native and loads nothing extra on a slow connection. Hierarchy comes from size and weight rather than decoration, and spacing moves in three steps only, so every screen keeps the same rhythm.</p>
-        <p>Colour has a job. The dawn sky, from blue to sand, means real money, and the app turns to dusk in practice mode, so you always know which mode you’re in.</p>
+        <h2>What I let go of</h2>
+        <p>The receipt started as a full boarding pass, with codes and flight details. While it looked good, users learnt nothing from it. I kept the ticket shape and cut everything except the basics.</p>
+      </div>
+      <div class="np-shots">
+        <figure class="np-shot">
+          <img src={img('states/r-old')} alt="The first receipt, a full boarding pass." loading="lazy" decoding="async" width="393" height="852" />
+          <figcaption>Before: a full boarding pass.</figcaption>
+        </figure>
+        <figure class="np-shot">
+          <img src={img('states/r-new')} alt="The receipt today, only the basics." loading="lazy" decoding="async" width="393" height="852" />
+          <figcaption>After: the ticket shape, only the basics.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="card np-sec" style="--i:1" aria-label="The visuals">
+      <div class="np-text">
+        <h2>The visuals</h2>
+        <p>I kept the name Parwaaz because I wanted it to be uplifting and hopeful, like a bird’s flight from ground zero to new heights. I intentionally steered clear of dark colours because I wanted the app to feel open and inviting, hence the light blue dawn gradient that runs throughout.</p>
+        <p>You see a major flip in the gradient to dusk when the user switches to practice mode, so there is a clean difference and no chance of a mishap with money.</p>
       </div>
       <div class="np-shots">
         <figure class="np-shot"><div class="bt bt-logo"><img src="/work/parwaaz/brand/swallow.png" alt="" class="bt-bird" /><span class="nb-word">parwaaz</span><span class="nb-tag">Your first flight into investing.</span></div><figcaption>The mark and wordmark.</figcaption></figure>
@@ -173,7 +201,7 @@ const measures = [
     <section class="card np-sec np-text" style="--i:1">
       <h2>What I’d measure</h2>
       <p>Parwaaz is a thesis prototype, so there are no live numbers. Here is what I would watch first.</p>
-      <ul class="np-list">{measures.map((m) => <li>{m}</li>)}</ul>
+      <ul class="np-list">{measures.map((m) => <li><strong>{m.t}</strong>: {m.d}</li>)}</ul>
     </section>
 
     <div class="card contact" style="--i:4">
