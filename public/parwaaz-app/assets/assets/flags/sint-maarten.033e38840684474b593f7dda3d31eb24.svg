@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="61.6484" height="44.8352" viewBox="0 0 61.6484 44.8352" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="artwork">
+<rect width="61.6483" height="44.8352" fill="#1A47B8"/>
+<path id="top" d="M61.6484 0H0V22.4176H61.6484V0Z" fill="#F93939"/>
+<path id="left" d="M0 0L29.3564 22.4176L0 44.8352V0Z" fill-rule="evenodd" clip-rule="evenodd" fill="white"/>
+<path id="symbol" d="M2.93564 14.9451H8.80691L11.7425 17.9341L14.6782 14.9451H20.5494L14.6782 17.9341H8.80691L2.93564 14.9451Z" fill-rule="evenodd" clip-rule="evenodd" fill="#AE6A3E"/>
+<path id="symbol_2" d="M11.7425 29.8901C13.3638 29.8901 14.6782 27.2137 14.6782 23.9121C14.6782 20.6105 13.3638 17.9341 11.7425 17.9341C10.1212 17.9341 8.80691 20.6105 8.80691 23.9121C8.80691 27.2137 10.1212 29.8901 11.7425 29.8901Z" fill="#3ECBF8"/>
+<path id="symbol_3" d="M8.80691 20.9231V26.9011H11.7425H14.6782V20.9231L17.6138 26.9011L14.6782 29.8901H8.80691L5.87127 26.9011L8.80691 20.9231Z" fill-rule="evenodd" clip-rule="evenodd" fill="#FFDA2C"/>
+</g>
+</svg>

@@ -1,58 +1,62 @@
 ---
 // A hidden, unlisted case study written for one job posting. Not linked from anywhere and kept out of search engines (noindex).
-// Anything shown as a yellow "To fill in" note is a gap that needs the designer's own words before this is shared.
 import Plain from '../layouts/Plain.astro';
 import { site } from '../data/site';
 
 const img = (n: string) => `/work/parwaaz/${n}.png`;
 const sections = [
   {
-    kicker: 'Getting in',
-    title: 'Opening an account in plain words',
-    text: 'Account opening is two short parts, getting to know you and then let’s talk money. Every question is in plain words, so a real investment account opens in about five minutes, without a form that feels like an exam.',
-    shots: ['01-2-phone-number', '02-8-are-you-new-to-investing', '03-1-choose-your-account', '04-19-review-and-submit'],
+    kicker: '1 · KYC',
+    title: 'KYC, broken into two beginner-sized steps',
+    paras: [
+      'Investing is something the CDC has been pushing to popularise for some time, but the apps that exist don’t think the KYC step through from the point of view of a brand new customer. They assume you already know what you’re doing.',
+      'I didn’t want to assume that anyone arriving at Parwaaz knew what they were doing. So I split account opening into two parts. Getting to know you covers who you are. Getting to know your finances covers your bank, IBAN, tax and broker. Each part is short and in plain words, so nobody hits one long, intimidating form.',
+      'The longer flow only appears when you sign up and create an account. Quicker flows, like exploring the app or logging in, skip it. And a Sahulat account needs only your CNIC, with no liveness check.',
+    ],
+    shots: ['03-1-choose-your-account', '01-2-phone-number', '05-2-which-broker-are-you-with', '06-4-connect-your-account', '04-19-review-and-submit'],
   },
   {
-    kicker: 'Choosing',
-    title: 'Every asset explains itself',
-    text: 'The Marketplace holds PSX stocks, ETFs and digital gold. Each one says what it is before it asks for a rupee, and starts from one share or PKR 500, so the first step is small enough to take.',
-    shots: ['10-stocks', '11-about-mari-energies', '13-2b-company-detail', '14-2d-about-lucky-cement'],
+    kicker: '2 · The calculator',
+    title: 'A calculator that does the share maths for you',
+    paras: [
+      'You can’t buy shares in random amounts. It has to be a whole number of shares, which means a beginner would normally have to work out how many they can afford before they can even start.',
+      'My calculator skips that. You choose the number of shares and it does the calculation as you go, showing the total in rupees and how much you have to invest. Shortcuts for 1 share, 2 shares and the maximum mean the first purchase is a couple of taps.',
+    ],
+    shots: ['15-3-amount', '17-5-receipt-opens-from-the-notification'],
   },
   {
-    kicker: 'Moving money',
-    title: 'Simple money, with a receipt every time',
-    text: 'You add money by bank transfer, then buy and sell in a few taps. Every action ends in a receipt, so a nervous first-timer always knows what just happened and never has to wonder.',
-    shots: ['15-3-amount', '16-2-send-a-bank-transfer', '17-5-receipt-opens-from-the-notification'],
+    kicker: '3 · The marketplace',
+    title: 'Three asset types, picked for beginners',
+    paras: [
+      'The marketplace holds three things: PSX stocks, ETFs and digital gold. I chose them because they’re a good place for a beginner to start.',
+      'Digital gold matters most. It gives a new outlook on something people already know and trust, and that familiarity builds trust in the app itself.',
+      'It also brings PSX and PMEX together in one app interface, and lets you convert between asset types, so people don’t have to juggle separate places for each.',
+    ],
+    shots: ['10-stocks', '12-about-united-bank', '07-7-home-returning-user'],
   },
   {
-    kicker: 'Learning',
-    title: 'Practice before risking your own money',
-    text: 'Practice mode is a switch in your profile. It gives you PKR 100,000 of dummy money and real situations, like a sudden price drop, so you can see what would happen before it happens to you.',
-    shots: ['08-4-welcome-to-practice', '09-5-practice-home', '18-3-scenario-3-if-you-put-it-in-stocks', '19-1-practice-mode-off'],
+    kicker: '4 · Practice mode',
+    title: 'Practice that teaches the rule of thumb',
+    paras: [
+      'Practice mode is a switch in your profile. It gives you PKR 100,000 of dummy money to try buying and selling with real prices.',
+      'What I’m happiest about is the quiz series. It puts you through market scenarios, like a sudden price drop, and tests what you’d do. Each one ends by explaining what happened and what the general rule of thumb should be, so you leave with a habit rather than just a result.',
+    ],
+    shots: ['19-1-practice-mode-off', '09-5-practice-home', '18-3-scenario-3-if-you-put-it-in-stocks'],
   },
-];
-const measures = [
-  ['Account opening', 'How many people who start the two parts get all the way to an open account, and which question loses them.'],
-  ['First investment', 'How long it takes from opening an account to a first buy, and whether PKR 500 is the number that gets people over the line.'],
-  ['Practice to real', 'Of the people who try practice mode, how many go on to invest real money, and whether the price-drop scenario makes them braver or scares them off.'],
-  ['Trust at the moment of doubt', 'Where people stop on the amount and receipt screens, and whether support questions about “what just happened?” fall once every action has a receipt.'],
 ];
 ---
-<Plain title={`Parwaaz — a case study · ${site.name}`} description="A micro-investing app for first-time investors in Pakistan: plain words, small first steps, and practice before real money." noindex>
+<Plain title={`Parwaaz, a case study · ${site.name}`} description="A micro-investing app for first-time investors in Pakistan: a beginner-friendly KYC, a share calculator, three starter assets and a practice mode that teaches." noindex>
   <div class="stack proj-page np">
     <nav class="card nav proj-nav" style="--i:0" aria-label="Case study">
       <a href="/" aria-label="Home" class="mark-link">
         <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" /></svg>
       </a>
-      <div class="pills">
-        <a class="pill" href="/">Home</a>
-      </div>
+      <div class="pills"><a class="pill" href="/">Home</a></div>
     </nav>
 
     <header class="card ph-head" style="--i:0">
-      <p class="eyebrow">2026 · Product and brand designer</p>
       <h1>Parwaaz</h1>
-      <p class="lede">A mobile-first investing app for people who have never invested, designed so a nervous first-timer can finish a first investment and trust what just happened.</p>
+      <p class="lede">A mobile investing app for first-timers in Pakistan, designed on one idea: never assume the person in front of you already knows what they’re doing.</p>
       <dl class="facts">
         <div><dt>Role</dt><dd>Product and brand designer (final-year thesis)</dd></div>
         <div><dt>Industry</dt><dd>Fintech</dd></div>
@@ -62,25 +66,36 @@ const measures = [
       <ul class="tags"><li>Fintech</li><li>Mobile</li><li>Onboarding</li><li>Brand identity</li></ul>
     </header>
 
-    <section class="card np-sec np-text" style="--i:1">
-      <p class="np-k">The problem</p>
-      <h2>Investing feels like a big, scary jump</h2>
-      <p>Fewer than 1 in 300 Pakistanis invest in the stock market: about 682,000 investors in a country of over 240 million. Most young people have money left over some months and nothing the next, and it sits still while inflation eats it. Today’s trading apps are built for people who already know how.</p>
-    </section>
+    <aside class="card np-phone" aria-label="Parwaaz prototype">
+      <div class="ip">
+        <span class="ip-btn ip-act"></span><span class="ip-btn ip-vu"></span><span class="ip-btn ip-vd"></span><span class="ip-btn ip-pw"></span>
+        <div class="ip-screen">
+          <div class="ip-status" id="ip-status" aria-hidden="true">
+            <span class="ip-time">9:41</span>
+            <span class="ip-icons">
+              <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+              <svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><path d="M8.5 2.3c2.3 0 4.4.9 6 2.4l1-1.1A10.4 10.4 0 0 0 8.5.8C5.8.8 3.3 1.9 1.5 3.6l1 1.1a8.9 8.9 0 0 1 6-2.4Zm0 3.7c1.3 0 2.5.5 3.4 1.3l1-1.1a7.2 7.2 0 0 0-4.4-1.7c-1.7 0-3.3.6-4.4 1.7l1 1.1c.9-.8 2.1-1.3 3.4-1.3Zm0 3.6c.6 0 1.1.2 1.5.6L8.5 12 7 10.2c.4-.4.9-.6 1.5-.6Z"/></svg>
+              <svg width="27" height="13" viewBox="0 0 27 13" fill="none"><rect x=".5" y=".5" width="23" height="12" rx="3.5" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="20" height="9" rx="2.2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.5-1.1 1.5-2s-.7-1.7-1.5-2Z" fill="currentColor" opacity=".5"/></svg>
+            </span>
+          </div>
+          <i class="ip-island" aria-hidden="true"></i>
+          <iframe id="ip-frame" src="/parwaaz-app/" title="Parwaaz prototype" loading="lazy" allow="clipboard-write"></iframe>
+          <b class="ip-home" aria-hidden="true"></b>
+        </div>
+      </div>
+      <p class="np-phone-note">The working prototype. Tap around.</p>
+    </aside>
 
     <section class="card np-sec np-text" style="--i:1">
-      <p class="np-k">Who it’s for</p>
-      <h2>Beginners at investing, not at life</h2>
-      <p>A first-time investor with a small amount and a lot of doubt. They don’t need a dense dashboard; they need to know what they are buying, what happens next, and that they can’t easily make a mistake. So the app speaks in plain words, starts small, and lets them practise first.</p>
-      <p class="np-todo"><b>To fill in:</b> one or two lines on the real conditions you designed around (devices, connection speed, how comfortable people were with money words), and one thing the survey told you that changed a decision.</p>
+      <h2>Investing feels like a big, scary jump</h2>
+      <p>Fewer than 1 in 300 Pakistanis invest in the stock market: about 682,000 investors in a country of over 240 million. Today’s trading apps are built for people who already know how, so a beginner is left guessing at the first step. Here are the four places I put the most thought.</p>
     </section>
 
     {sections.map((s) => (
       <section class="card np-sec" style="--i:1">
         <div class="np-text">
-          <p class="np-k">{s.kicker}</p>
           <h2>{s.title}</h2>
-          <p>{s.text}</p>
+          {s.paras.map((t) => <p>{t}</p>)}
         </div>
         <div class="np-shots">
           {s.shots.map((n) => <img src={img(n)} alt="" loading="lazy" decoding="async" width="393" height="852" />)}
@@ -88,23 +103,7 @@ const measures = [
       </section>
     ))}
 
-    <section class="card np-sec np-text" style="--i:1">
-      <p class="np-k">A decision I let go of</p>
-      <h2>The beautiful thing I cut</h2>
-      <p class="np-todo"><b>To fill in:</b> the one visual decision you let go of because it wasn’t helping the user. What it was, why you loved it, what it cost the person using the app, what you chose instead, and what that looked like on screen. This is the part the hiring post asks for most directly, so it should be in your own words.</p>
-    </section>
-
-    <section class="card np-sec np-text" style="--i:1">
-      <p class="np-k">What would change for the user</p>
-      <h2>What I’d measure</h2>
-      <p>This was a thesis, so there are no live numbers to quote. These are the four things I would watch first once real people use it.</p>
-      <dl class="np-measure">
-        {measures.map(([h, t]) => <div><dt>{h}</dt><dd>{t}</dd></div>)}
-      </dl>
-    </section>
-
     <section class="card np-sec np-text np-end" style="--i:1">
-      <p class="np-k">Let’s talk</p>
       <h2>Written for the Product Designer role at NayaPay</h2>
       <p>I’d love to talk through any of this, or share the full flows.</p>
       <div class="np-links">
@@ -115,3 +114,56 @@ const measures = [
     </section>
   </div>
 </Plain>
+
+<script>
+  // Colour the fake status bar to match whatever the prototype shows at its top edge
+  const f = document.getElementById('ip-frame') as HTMLIFrameElement | null;
+  const st = document.getElementById('ip-status');
+  if (f && st) setInterval(() => {
+    try {
+      const d = f.contentDocument, w = f.contentWindow;
+      if (!d || !w) return;
+      let el: Element | null = d.elementFromPoint(24, 6), bi = 'none', bc = 'rgba(0, 0, 0, 0)';
+      while (el) { const cs = w.getComputedStyle(el); if (cs.backgroundImage !== 'none' || cs.backgroundColor !== 'rgba(0, 0, 0, 0)') { bi = cs.backgroundImage; bc = cs.backgroundColor; break; } el = el.parentElement; }
+      st.style.backgroundImage = bi; st.style.backgroundColor = bc; st.style.backgroundSize = `100% ${f.clientHeight}px`;
+      const m = (bi !== 'none' ? bi : bc).match(/rgba?\((\d+), (\d+), (\d+)/);
+      if (m) st.style.color = 0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3] < 110 ? '#fff' : '#0b1220';
+    } catch {}
+  }, 400);
+</script>
+
+<script>
+  // Screen rows bigger than the card drift sideways on their own (same gentle auto-scroll as the case-study galleries)
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SPEED = 55; // px per second
+  const rows = [...document.querySelectorAll<HTMLElement>('.np-shots')].map((el) => ({ el, pos: 0, hold: 0, visible: false, rewinding: false, down: false, sx: 0, sl: 0 }));
+  rows.forEach((r) => {
+    new IntersectionObserver(([e]) => { r.visible = e.isIntersecting; }, { threshold: 0.4 }).observe(r.el);
+    const holdFor = (ms: number) => { r.hold = performance.now() + ms; };
+    r.el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { r.down = true; r.sx = e.clientX; r.sl = r.el.scrollLeft; r.el.classList.add('drag'); } holdFor(1e9); });
+    addEventListener('pointermove', (e) => { if (r.down) r.el.scrollLeft = r.sl - (e.clientX - r.sx); });
+    addEventListener('pointerup', () => { if (r.down) { r.down = false; r.el.classList.remove('drag'); } holdFor(2500); });
+    r.el.addEventListener('touchstart', () => holdFor(1e9), { passive: true });
+    r.el.addEventListener('touchend', () => holdFor(3000), { passive: true });
+  });
+  let last = 0;
+  const tick = (t: number) => {
+    const dt = Math.min(64, t - (last || t)); last = t;
+    for (const r of rows) {
+      const max = r.el.scrollWidth - r.el.clientWidth;
+      if (!reduce && r.visible && t >= r.hold && !r.rewinding && max > 4) {
+        if (r.el.style.scrollSnapType !== 'none') { r.el.style.scrollSnapType = 'none'; r.pos = r.el.scrollLeft; }
+        r.pos += (SPEED * dt) / 1000;
+        if (r.pos >= max) {
+          r.rewinding = true; r.el.style.scrollSnapType = '';
+          setTimeout(() => { r.el.scrollTo({ left: 0, behavior: 'smooth' }); setTimeout(() => { r.pos = 0; r.rewinding = false; }, 1400); }, 1400);
+        } else r.el.scrollLeft = r.pos;
+      } else if (!r.rewinding) {
+        if (r.el.style.scrollSnapType === 'none') r.el.style.scrollSnapType = '';
+        r.pos = r.el.scrollLeft;
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+</script>

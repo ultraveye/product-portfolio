@@ -1,0 +1,22 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="61.6484" height="44.8352" viewBox="0 0 61.6484 44.8352" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="artwork">
+<rect width="61.6483" height="44.8352" fill="white"/>
+<mask id="mask0_0_1643" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="62" height="45">
+<g id="b">
+<path id="vector" d="M55.7771 0H5.87127C2.62866 0 0 2.67645 0 5.97802V38.8571C0 42.1587 2.62866 44.8352 5.87127 44.8352H55.7771C59.0197 44.8352 61.6484 42.1587 61.6484 38.8571V5.97802C61.6484 2.67645 59.0197 0 55.7771 0Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask0_0_1643)">
+<path id="vector_2" d="M55.7771 0H5.87127C2.62866 0 0 2.67645 0 5.97802V38.8571C0 42.1587 2.62866 44.8352 5.87127 44.8352H55.7771C59.0197 44.8352 61.6484 42.1587 61.6484 38.8571V5.97802C61.6484 2.67645 59.0197 0 55.7771 0Z" fill="white"/>
+<path id="vector_3" d="M44.7684 26.9011L46.9702 29.1429L40.365 35.8681L38.1633 33.6264L44.7684 26.9011Z" fill-rule="evenodd" clip-rule="evenodd" fill="#3A99FF"/>
+<path id="vector_4" d="M19.8155 26.9011L17.6138 29.1429L24.219 35.8681L26.4207 33.6264L19.8155 26.9011Z" fill-rule="evenodd" clip-rule="evenodd" fill="#249F58"/>
+<path id="vector_5" d="M20.5494 26.9011H23.4851V29.8901L17.6138 32.8791L20.5494 26.9011Z" fill-rule="evenodd" clip-rule="evenodd" fill="#FFDA2C"/>
+<path id="vector_6" d="M8.80691 20.9231H11.7425V29.8901H8.80691V20.9231ZM49.9058 20.9231H52.8414V29.8901H49.9058V20.9231Z" fill-rule="evenodd" clip-rule="evenodd" fill="#3A99FF"/>
+<path id="vector_7" d="M32.292 11.956V8.96703H26.4207V11.956L29.3564 14.9451V20.9231H32.292V11.956ZM11.7425 11.956L23.4851 14.9451V23.9121L11.7425 14.9451V11.956ZM49.9058 11.956L38.1633 14.9451V23.9121L49.9058 14.9451V11.956ZM23.4851 32.8791L30.8242 35.8681L38.1633 32.8791L35.2276 29.8901H26.4207L23.4851 32.8791Z" fill-rule="evenodd" clip-rule="evenodd" fill="#FFDA2C"/>
+<path id="vector_8" d="M23.4851 17.9341H38.1633V29.8901L30.8242 32.8791L23.4851 29.8901V17.9341Z" fill-rule="evenodd" clip-rule="evenodd" fill="#AF010D"/>
+<path id="vector_9" d="M23.4851 14.9451H38.1633V20.9231H23.4851V14.9451Z" fill-rule="evenodd" clip-rule="evenodd" fill="#232C80"/>
+<path id="vector_10" d="M26.4207 20.9231H29.3564V29.8901H26.4207V20.9231ZM32.292 20.9231H35.2276V29.8901H32.292V20.9231Z" fill-rule="evenodd" clip-rule="evenodd" fill="white"/>
+<path id="vector_11" d="M41.0989 26.9011H38.1633V29.8901L44.0345 32.8791L41.0989 26.9011Z" fill-rule="evenodd" clip-rule="evenodd" fill="#FFDA2C"/>
+</g>
+</g>
+</svg>
