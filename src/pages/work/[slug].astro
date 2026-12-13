@@ -66,7 +66,7 @@ const slides = p.images?.length
       <div class="track" tabindex="0">
         {slides.map((s: any) => (
           <figure class={`slide ${s.kind}`} data-group={s.group}>
-            {s.img ? (/\.mp4$/i.test(s.img) ? <video src={s.img} muted loop playsinline preload="metadata" aria-hidden="true"></video> : <img src={s.img} alt="" draggable="false" />) :
+            {s.img ? (/\.mp4$/i.test(s.img) ? <video data-src={s.img} muted loop playsinline preload="none" aria-hidden="true"></video> : <img src={s.img} alt="" draggable="false" />) :
               s.kind === 'phone' ? <div class="mock"><div class="scr"><i></i><b></b><b class="s"></b><span></span><span></span></div></div> :
               s.kind === 'wide' ? <div class="pnl"><h4>{p.title}</h4><p>{p.summary}</p><em>I understand</em></div> :
               s.kind === 'swatch' ? <div class="swt"><u style="background:var(--c1)"><b>01</b></u><u style="background:var(--c2)"><b>02</b></u><u style="background:#0e0e0e"><b>Pure Black</b></u><u style="background:#f4f1ea;color:#111"><b>Off-White</b></u></div> :
@@ -107,10 +107,18 @@ const slides = p.images?.length
   const clips = [...root.querySelectorAll<HTMLVideoElement>('video')];
   if (clips.length) {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Only clips near the viewport hold a source (and a hardware decoder); the rest are unloaded so phones don't run out of memory
+    const load = (v: HTMLVideoElement) => { if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src; };
+    const unload = (v: HTMLVideoElement) => { v.pause(); if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } };
+    const near = new IntersectionObserver((es) => es.forEach((e) => {
+      const v = e.target as HTMLVideoElement;
+      if (e.isIntersecting) load(v); else unload(v);
+    }), { root: track, rootMargin: '0px 60% 0px 60%' });
     const vio = new IntersectionObserver((es) => es.forEach((e) => {
       const v = e.target as HTMLVideoElement;
-      if (e.isIntersecting && !calm) v.play().catch(() => {}); else v.pause();
+      if (e.isIntersecting && !calm) { load(v); v.play().catch(() => {}); } else v.pause();
     }), { root: track, threshold: 0.4 });
+    clips.forEach((v) => near.observe(v));
     clips.forEach((v) => vio.observe(v));
   }
 
@@ -162,7 +170,7 @@ const slides = p.images?.length
     stage.innerHTML = '';
     const card = document.createElement('div'); card.className = 'lb-card'; stage.appendChild(card);
     if (src instanceof HTMLVideoElement) {
-      const v = document.createElement('video'); v.src = src.currentSrc || src.src; v.controls = true; v.loop = true; v.muted = true; v.playsInline = true; v.autoplay = true; card.appendChild(v);
+      const v = document.createElement('video'); v.src = src.currentSrc || src.src || (src as HTMLVideoElement).dataset.src || ''; v.controls = true; v.loop = true; v.muted = true; v.playsInline = true; v.autoplay = true; card.appendChild(v);
     } else { const im = document.createElement('img'); im.src = (src as HTMLImageElement).src; im.alt = ''; card.appendChild(im); }
   };
   track.addEventListener('pointerdown', (e) => { dx0 = e.clientX; moved = 0; });

@@ -2,18 +2,18 @@
 
 <script>
   const c = document.getElementById('bg') as HTMLCanvasElement;
-  const gl = c.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+  const gl = c.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true });
 
   if (!gl) {
     document.documentElement.classList.add('no-gl');
   } else {
     const vs = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
-    const fs = `precision highp float;
+    const fs = `precision mediump float;
 uniform vec2 res, mouse; uniform float t, vel, press;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+1.),f.x), f.y); }
-float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*n(p); p=p*2.02+vec2(1.7,9.2); a*=.5; } return v; }
+float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<3;i++){ v+=a*n(p); p=p*2.02+vec2(1.7,9.2); a*=.5; } return v; }
 
 // Palette sampled from the reference image
 const vec3 WHITE = vec3(.973,.980,.988);
@@ -62,6 +62,7 @@ void main(){
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs));
     gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
     gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { document.documentElement.classList.add('no-gl'); throw new Error('bg shader'); }
     gl.useProgram(pr);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -95,7 +96,11 @@ void main(){
     document.addEventListener('mouseleave', () => { pressTarget = 0; });
 
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const SCALE = 0.7; // render below native res; the grain stays crisp enough and it's much cheaper
+    // Render well below native res (the clouds are soft anyway) and never beyond ~0.5 MP, so big or hi-DPI screens stay cheap
+    const pixels = innerWidth * innerHeight;
+    const SCALE = Math.min(0.5, Math.sqrt(500000 / Math.max(1, pixels)));
+    const FRAME_MS = 1000 / 30; // 30fps is plenty for slow clouds
+    let lastDraw = 0, slow = 0;
     let virtual = 0, scrollSmooth = 0, vel = 0, running = true;
     addEventListener('wheel', (e) => { virtual += e.deltaY; }, { passive: true });
     let lastY = 0;
@@ -115,8 +120,19 @@ void main(){
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; gl!.viewport(0, 0, w, h); }
     }
 
+    // If the GPU is reset (the usual cause of a tab crash), stop drawing and fall back to the static gradient
+    c.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      running = false;
+      document.documentElement.classList.add('no-gl');
+    });
+
     function frame(ms: number) {
       if (!running) return;
+      if (!still && ms - lastDraw < FRAME_MS - 2) { requestAnimationFrame(frame); return; }
+      // Self-protect: if frames keep taking >70ms the device can't keep up, so give up on the animation
+      if (!still && lastDraw && ms - lastDraw > 70 && ms - lastDraw < 1000) { if (++slow > 40) { running = false; document.documentElement.classList.add('no-gl'); return; } } else if (slow > 0) slow -= 0.25;
+      lastDraw = ms;
       resize();
       // Idle drift when nobody is touching the page
       if (!active || ms - lastInput > 3500) {
